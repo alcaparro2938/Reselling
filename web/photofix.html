@@ -144,6 +144,16 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .bar .status { flex: 2; font-size: 13px; color: var(--muted); min-width: 0; }
 .bar button { flex: 1; max-width: 240px; }
+.groups { display: grid; gap: 22px; }
+.group { display: grid; gap: 12px; padding-top: 4px; }
+.group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 2px solid var(--accent); padding-top: 12px; }
+.group-head h2 { margin: 0; font-family: var(--font-display); font-size: 20px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.group-head .sub { display: block; font: 500 13px/1.3 var(--font-body); color: var(--muted); margin-top: 2px; }
+.group-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.group-actions label.small { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--accent); color: var(--accent); border-radius: 11px; padding: 5px 12px; min-height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.group-actions label.small input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.group-actions label.small:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.move { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-height: 34px; max-width: 100%; }
 .listing { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
 .listing-head, .field-head { display: flex; align-items: center; gap: 10px; }
 .listing-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; flex: 1; }
@@ -185,8 +195,8 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
 
   <label class="pick" id="pick">
     <input id="files" type="file" accept="image/*" multiple>
-    <strong>Elegir fotos</strong>
-    <span>Del carrete o hechas ahora. Mejor el original que una copia de WhatsApp.</span>
+    <strong>Nuevo anuncio: elegir fotos</strong>
+    <span>Las fotos de un producto. Para otro producto, vuelve a tocar aquí: cada tanda es un anuncio, y puedes elegir la siguiente mientras se procesa la anterior.</span>
   </label>
 
   <details class="settings" id="settings">
@@ -217,33 +227,11 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
     </div>
   </details>
 
-  <section class="listing" id="listing" hidden aria-labelledby="listingTitle">
-    <div class="listing-head">
-      <h2 id="listingTitle">Anuncio</h2>
-      <button class="ghost small" id="newAd" type="button">Nuevo anuncio</button>
-    </div>
-    <div>
-      <label for="notes">Lo que no se ve en las fotos (opcional)</label>
-      <textarea id="notes" rows="2" placeholder="Ej.: 256 GB, batería 86 %, tapa trasera cambiada, con caja"></textarea>
-    </div>
-    <div class="field">
-      <div class="field-head"><label for="adTitle">Título</label><button class="ghost small" id="copyTitle" type="button">Copiar</button></div>
-      <input id="adTitle" type="text" autocomplete="off">
-    </div>
-    <div class="field">
-      <div class="field-head"><label for="adText">Descripción</label><span class="count" id="adCount"></span><button class="ghost small" id="copyText" type="button">Copiar</button></div>
-      <textarea id="adText" rows="13"></textarea>
-    </div>
-    <div class="note" id="adDoubts" hidden></div>
-    <p class="ad-status" id="adStatus" aria-live="polite"></p>
-    <button id="writeAd" type="button">Escribir descripción</button>
-  </section>
-
   <section class="steps" id="zipSteps" hidden aria-labelledby="zipTitle">
     <h2 id="zipTitle">Pasar las <span id="zipCount">0</span> fotos al carrete</h2>
     <ol>
       <li>En la pantalla que se abre, toca <strong>Compartir</strong> (el cuadrado con la flecha) y elige <strong>«Guardar en Archivos»</strong>.</li>
-      <li>Abre la app <strong>Archivos</strong> y toca <strong>fotos-listas.zip</strong>: se convierte en una carpeta.</li>
+      <li>Abre la app <strong>Archivos</strong> y toca <strong id="zipName">fotos-listas.zip</strong>: se convierte en una carpeta.</li>
       <li>Entra en la carpeta, toca <strong>⋯</strong> → <strong>Seleccionar</strong> → <strong>Seleccionar todo</strong>.</li>
       <li>Toca <strong>Compartir</strong> y elige <strong>«Guardar N imágenes»</strong>. Ya están en Fotos.</li>
     </ol>
@@ -251,6 +239,7 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
     <button class="ghost" type="button" id="zipClose">Entendido</button>
   </section>
 
+  <div class="groups" id="groups"></div>
   <div class="cards" id="cards" aria-live="polite"></div>
   <p class="hint" id="hint"></p>
 </div>
@@ -1185,15 +1174,21 @@ const PF = (() => {
    Interface
    ====================================================================== */
 const $ = id => document.getElementById(id);
-const cards = $("cards"), statusEl = $("status"), saveAllBtn = $("saveAll"), hint = $("hint");
-let items = [], busy = false, downloads = null, nextId = 1;
+const cards = $("cards"), groupsEl = $("groups"), statusEl = $("status"), saveAllBtn = $("saveAll"), hint = $("hint");
+let groups = [], sampleItem = null, busy = false, downloads = null, nextId = 1, nextGroup = 1;
+const allItems = () => groups.flatMap(g => g.items);
 
 function opts() {
   const r = $("ratio").value;
   return { fill: parseInt($("fill").value, 10) / 100, ratio: r === "auto" ? null : parseFloat(r), upright: $("upright").checked, levels: $("levels").checked };
 }
 function setStatus(t) { statusEl.textContent = t; }
-function setBusy(on, t) { busy = on; if (t != null) setStatus(t); $("apply").disabled = on; saveAllBtn.disabled = on || !items.some(i => i.result && !i.sample); document.querySelectorAll(".card button").forEach(b => b.disabled = on); }
+function setBusy(on, t) {
+  busy = on; if (t != null) setStatus(t);
+  $("apply").disabled = on;
+  saveAllBtn.disabled = on || !allItems().some(i => i.result);
+  document.querySelectorAll(".card button, .card select, .group-actions button").forEach(b => b.disabled = on);
+}
 const stem = n => n.replace(/\.[^.]+$/, "");
 const fmtDeg = a => (a > 0 ? "+" : "") + a.toFixed(1).replace(".", ",") + "°";
 
@@ -1208,6 +1203,7 @@ function chipsFor(rep, item) {
   return out;
 }
 
+/* ---------- a photo's card ---------- */
 function render(item) {
   const card = item.el || document.createElement("div");
   card.className = "card"; item.el = card; card.textContent = "";
@@ -1224,8 +1220,7 @@ function render(item) {
     // A tap shows one or the other, each at its own shape.
     const after = document.createElement("img"); after.className = "after"; after.alt = "Foto corregida de " + item.name; after.src = item.result.url;
     const before = document.createElement("img"); before.className = "before"; before.alt = "Original de " + item.name; before.hidden = true;
-    // Loaded only when asked for, and as the small copy.
-    const beforeSrc = item.beforeUrl || item.srcUrl;
+    const beforeSrc = item.beforeUrl || item.srcUrl;          // loaded only when asked for
     const tag = document.createElement("span"); tag.className = "tag r"; tag.textContent = "DESPUÉS";
     const flip = document.createElement("button"); flip.type = "button"; flip.className = "flip"; flip.textContent = "Ver original";
     stage.append(after, before, tag, flip);
@@ -1242,6 +1237,7 @@ function render(item) {
     card._show = show;
   }
   if (item.working) { const v = document.createElement("div"); v.className = "busy-veil"; v.textContent = "Procesando…"; stage.append(v); }
+  else if (item.queued) { const v = document.createElement("div"); v.className = "busy-veil"; v.textContent = "En cola…"; stage.append(v); }
   card.append(stage);
 
   const body = document.createElement("div"); body.className = "body";
@@ -1258,59 +1254,106 @@ function render(item) {
     row.append(turn);
     if (!item.sample) { const save = document.createElement("button"); save.type = "button"; save.className = "save"; save.textContent = "Guardar"; save.addEventListener("click", () => saveOne(item)); row.append(save); }
     body.append(row);
+    if (!item.sample) body.append(moveControl(item));
   }
   card.append(body);
   if (card._show && item.showOriginal) card._show(true);
+  if (busy) card.querySelectorAll("button, select").forEach(b => { if (!b.classList.contains("flip")) b.disabled = true; });
   return card;
 }
 
+// A photo that ended up in the wrong listing can be moved to another one,
+// or to a listing of its own.
+function moveControl(item) {
+  const sel = document.createElement("select"); sel.className = "move"; sel.setAttribute("aria-label", "Mover la foto a otro anuncio");
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); };
+  add("", "Mover a otro anuncio…");
+  for (const g of groups) if (g !== item.group) add(String(g.id), groupName(g));
+  add("new", "Un anuncio nuevo");
+  sel.addEventListener("change", () => { const v = sel.value; if (!v) return; moveItem(item, v === "new" ? null : groups.find(g => String(g.id) === v)); });
+  return sel;
+}
+function moveItem(item, target) {
+  if (busy) return;
+  const from = item.group;
+  if (!target) target = createGroup();
+  from.items = from.items.filter(i => i !== item);
+  item.group = target; target.items.push(item);
+  target.cardsEl.append(item.el);
+  // Both descriptions describe other photos now: mark them, rewrite on request.
+  for (const g of [from, target]) if (g.items.length && g.hasText) setGroupStatus(g, "Las fotos han cambiado: toca «Rehacer descripción» si hace falta.");
+  if (!from.items.length) removeGroup(from, true);
+  refreshGroups();
+}
+
+/* ---------- processing, one photo at a time in arrival order ---------- */
 async function run(item) {
-  item.working = true; render(item);
+  item.queued = false; item.working = true; render(item);
   for (let attempt = 0; attempt < 2; attempt++) {
     let img = null;
     try {
       img = await PF.loadImage(item.srcUrl);
       const o = opts(); o.turnCw = item.manualTurn;
       const res = await PF.process(img, o);
-      if (item.result) { URL.revokeObjectURL(item.result.url); }
+      if (item.result) URL.revokeObjectURL(item.result.url);
       if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
       item.result = { blob: res.blob, preview: res.after || res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
       item.beforeUrl = res.before ? URL.createObjectURL(res.before) : null;
-      item.saved = false; item.showOriginal = false; resetSaveQueue();
+      item.saved = false; item.showOriginal = false;
       item.error = null;
       break;
     } catch (e) {
       item.error = e && e.message ? e.message : String(e);
-      // Decoding a large photo can fail when memory is short for a moment;
-      // one more try after a pause usually goes through.
-      await new Promise(r => setTimeout(r, 600));
+      await new Promise(r => setTimeout(r, 600));   // memory can be short for a moment
     } finally {
-      if (img) { img.src = ""; img = null; }   // let go of the decoded original
+      if (img) { img.src = ""; img = null; }
     }
   }
   item.working = false; render(item);
   await new Promise(r => setTimeout(r, 0));
 }
 
-async function addFiles(fileList) {
-  const files = [...fileList].filter(f => f.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
-  if (!files.length || busy) return;
-  // The example makes way for the seller's own photos.
-  for (const it of items.filter(i => i.sample)) { it.el.remove(); }
-  items = items.filter(i => !i.sample);
-  const fresh = files.map(f => ({ id: nextId++, name: f.name, file: f, srcUrl: URL.createObjectURL(f), manualTurn: null }));
-  items.push(...fresh);
-  for (const it of fresh) cards.append(render(it));
-  // Shown at once, so the notes can be typed while the photos are worked on.
-  $("listing").hidden = false;
-  if (!$("adText").value) setAdStatus("Mientras se procesan las fotos, puedes escribir arriba lo que no se ve en ellas.");
+// The next listing's photos can be picked while the last ones are still
+// being worked on: they wait in this queue.
+const queue = [];
+let worker = null;
+function enqueue(groupItems, group) { queue.push({ items: groupItems, group }); if (!worker) worker = drain(); }
+async function drain() {
   setBusy(true);
-  for (let i = 0; i < fresh.length; i++) { setStatus("Procesando " + (i + 1) + " de " + fresh.length + "…"); await run(fresh[i]); }
-  setBusy(false, items.length + (items.length === 1 ? " foto lista" : " fotos listas"));
+  while (queue.length) {
+    const job = queue.shift();
+    for (let i = 0; i < job.items.length; i++) {
+      const left = queue.reduce((n, j) => n + j.items.length, 0) + job.items.length - i;
+      setStatus("Procesando " + groupName(job.group) + " · quedan " + left + (left === 1 ? " foto" : " fotos") + "…");
+      if (allItems().includes(job.items[i])) await run(job.items[i]);
+    }
+    refreshGroups();
+    // Each listing gets its text as soon as its photos are done.
+    if (!job.group.edited && job.group.items.length) writeListing(job.group);
+  }
+  worker = null;
+  const n = allItems().filter(i => i.result).length;
+  setBusy(false, n + (n === 1 ? " foto lista" : " fotos listas") + " en " + groups.length + (groups.length === 1 ? " anuncio" : " anuncios"));
   updateHint();
-  showListing();
-  // Written straight away, unless the seller has already been editing it.
-  if (!ad.edited) writeListing();
+}
+
+function newItems(files, group) {
+  return files.map(f => ({ id: nextId++, name: f.name, file: f, srcUrl: URL.createObjectURL(f), manualTurn: null, queued: true, group }));
+}
+const imageFiles = list => [...list].filter(f => f.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
+
+function addFiles(fileList, group) {
+  const files = imageFiles(fileList);
+  if (!files.length) return;
+  if (sampleItem) { sampleItem.el.remove(); sampleItem = null; }   // the example makes way
+  const g = group || createGroup();
+  const fresh = newItems(files, g);
+  g.items.push(...fresh);
+  for (const it of fresh) g.cardsEl.append(render(it));
+  if (!group) g.el.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!g.hasText) setGroupStatus(g, "Mientras se procesan las fotos, puedes escribir arriba lo que no se ve en ellas.");
+  refreshGroups();
+  enqueue(fresh, g);
 }
 
 async function turnOne(item) {
@@ -1318,14 +1361,86 @@ async function turnOne(item) {
   item.manualTurn = ((item.result ? item.result.report.turnCw : 0) + 90) % 360;
   setBusy(true, "Girando…"); await run(item); setBusy(false, "Girada " + item.manualTurn + "°");
 }
-
 async function applyAll() {
-  if (busy || !items.length) return;
+  const list = allItems();
+  if (busy || !list.length) return;
   setBusy(true);
-  for (let i = 0; i < items.length; i++) { setStatus("Aplicando " + (i + 1) + " de " + items.length + "…"); await run(items[i]); }
+  for (let i = 0; i < list.length; i++) { setStatus("Aplicando " + (i + 1) + " de " + list.length + "…"); await run(list[i]); }
   setBusy(false, "Ajustes aplicados");
 }
 
+/* ---------- listings ---------- */
+const groupName = g => "Anuncio " + g.n;
+function createGroup() {
+  const g = { id: nextGroup, n: nextGroup, items: [], edited: false, running: false, hasText: false };
+  nextGroup++;
+  const el = document.createElement("section"); el.className = "group"; el.setAttribute("aria-label", groupName(g));
+  el.innerHTML = `
+    <div class="group-head">
+      <h2><span class="gname"></span><span class="sub"></span></h2>
+      <div class="group-actions">
+        <label class="small"><input type="file" accept="image/*" multiple>Añadir fotos</label>
+        <button class="ghost small gsave" type="button">Guardar fotos</button>
+        <button class="ghost small gremove" type="button">Quitar</button>
+      </div>
+    </div>
+    <div class="listing">
+      <div><label>Lo que no se ve en las fotos (opcional)</label>
+        <textarea class="gnotes" rows="2" placeholder="Ej.: 256 GB, batería 86 %, tapa trasera cambiada, con caja"></textarea></div>
+      <div class="field"><div class="field-head"><label>Título</label><button class="ghost small gcopyt" type="button">Copiar</button></div>
+        <input class="gtitle" type="text" autocomplete="off"></div>
+      <div class="field"><div class="field-head"><label>Descripción</label><span class="count"></span><button class="ghost small gcopyd" type="button">Copiar</button></div>
+        <textarea class="gtext" rows="13"></textarea></div>
+      <div class="note gdoubts" hidden></div>
+      <p class="ad-status" aria-live="polite"></p>
+      <button class="gwrite" type="button">Escribir descripción</button>
+    </div>
+    <div class="cards"></div>`;
+  const q = sel => el.querySelector(sel);
+  Object.assign(g, { el, cardsEl: q(".cards"), notesEl: q(".gnotes"), titleEl: q(".gtitle"), textEl: q(".gtext"), countEl: q(".count"), doubtsEl: q(".gdoubts"), statusEl: q(".ad-status"), writeBtn: q(".gwrite") });
+  // Labels point at their own listing's fields.
+  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl][i]; f.id = "g" + g.id + "f" + i; lab.htmlFor = f.id; });
+  q(".group-actions input").addEventListener("change", e => { addFiles(e.target.files, g); e.target.value = ""; });
+  q(".gsave").addEventListener("click", () => saveGroup(g));
+  const rm = q(".gremove");
+  rm.addEventListener("click", () => {
+    if (busy) return;
+    // Two taps, so a stray one does not throw away a listing.
+    if (!rm._armed) { rm._armed = true; rm.textContent = "¿Quitar? Toca otra vez"; setTimeout(() => { rm._armed = false; rm.textContent = "Quitar"; }, 4000); return; }
+    removeGroup(g);
+  });
+  q(".gcopyt").addEventListener("click", e => copyField(g.titleEl, e.currentTarget));
+  q(".gcopyd").addEventListener("click", e => copyField(g.textEl, e.currentTarget));
+  g.textEl.addEventListener("input", () => { g.edited = true; updateCount(g); });
+  g.titleEl.addEventListener("input", () => { g.edited = true; refreshGroups(); });
+  g.writeBtn.addEventListener("click", () => writeListing(g));
+  groups.push(g);
+  groupsEl.prepend(el);          // the newest listing sits right under the picker
+  refreshGroups();
+  return g;
+}
+function removeGroup(g, quiet) {
+  for (const it of g.items) { if (it.result) URL.revokeObjectURL(it.result.url); if (it.beforeUrl) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
+  for (const job of queue) if (job.group === g) job.items = [];
+  g.items = []; g.el.remove();
+  groups = groups.filter(x => x !== g);
+  refreshGroups();
+  if (!quiet) setStatus(groups.length ? groupName(g) + " quitado." : "Elige las fotos de un producto para empezar.");
+}
+function refreshGroups() {
+  for (const g of groups) {
+    g.el.querySelector(".gname").textContent = groupName(g);
+    const done = g.items.filter(i => i.result).length, title = g.titleEl.value.trim();
+    g.el.querySelector(".sub").textContent = (title ? title + " · " : "") + g.items.length + (g.items.length === 1 ? " foto" : " fotos") + (done < g.items.length ? " (" + done + " listas)" : "");
+    for (const it of g.items) if (it.el && it.result) {
+      const old = it.el.querySelector(".move"); if (old) old.replaceWith(moveControl(it));
+    }
+  }
+  saveAllBtn.disabled = busy || !allItems().some(i => i.result);
+  saveAllBtn.textContent = "Guardar todas";
+}
+
+/* ---------- saving ---------- */
 function outName(item) { return stem(item.name) + "-lista.jpg"; }
 // The original, as it came off the camera roll. Saves accept JPEG, PNG and
 // WebP, so anything else (a HEIC that reached the page as one) is written
@@ -1345,6 +1460,7 @@ async function originalFile(item) {
 async function fileToSave(item) {
   return item.showOriginal ? originalFile(item) : { name: outName(item), blob: item.result.blob };
 }
+function markSaved(item) { item.saved = true; if (item.el && item.result) render(item); }
 async function saveOne(item) {
   if (!item.result) return;
   if (!downloads) { setStatus("Mantén pulsada la foto y elige «Guardar en Fotos»."); return; }
@@ -1359,13 +1475,11 @@ async function saveOne(item) {
 // Compartir -> "Guardar imagen" -> back, photo by photo. The one route iOS
 // offers for a batch is the Files app: a .zip saved there unpacks into a
 // folder, and from the folder "Seleccionar todo" -> Compartir -> "Guardar N
-// imágenes" puts every photo in the camera roll at once.
-function markSaved(item) { item.saved = true; if (item.el && item.result) render(item); }
-function resetSaveQueue() {}
+// imágenes" puts every photo in the camera roll at once. With several
+// listings the zip stays flat, each file named after its listing, so one
+// "Seleccionar todo" still takes them all.
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-// A plain stored zip: JPEGs do not compress further, and every unzipper
-// reads this form.
 async function zip(entries) {
   const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
   const now = new Date(), dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
@@ -1387,45 +1501,47 @@ async function zip(entries) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, csize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
 }
-function showZipSteps(n) {
-  const box = $("zipSteps");
+function showZipSteps(n, name) {
   $("zipCount").textContent = String(n);
-  box.hidden = false;
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  $("zipName").textContent = name;
+  $("zipSteps").hidden = false;
+  $("zipSteps").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-async function saveAll() {
-  if (busy) return;
-  const ready = items.filter(i => i.result && !i.sample);
-  if (!ready.length) return;
+async function saveItems(list, zipName, prefixFor) {
+  const ready = list.filter(i => i.result);
+  if (!ready.length || busy) return;
   if (ready.length === 1) return saveOne(ready[0]);
   if (!downloads) { setStatus("Mantén pulsada cada foto y elige «Guardar en Fotos»."); return; }
   setBusy(true, "Preparando " + ready.length + " fotos…");
   let z;
   try {
-    const used = new Set();
-    const entries = [];
+    const used = new Set(), entries = [];
     for (const i of ready) {
       const f = await fileToSave(i);
-      let n = f.name, k = 2; const dot = n.lastIndexOf(".");
+      let n = prefixFor(i) + f.name, k = 2; const dot = n.lastIndexOf(".");
       while (used.has(n)) n = n.slice(0, dot) + "-" + k++ + n.slice(dot);
       used.add(n); entries.push({ name: n, blob: f.blob });
     }
     z = await zip(entries);
   } catch (e) { setBusy(false, "No se ha podido preparar el archivo con las fotos."); return; }
   setBusy(false, "Fotos listas para guardar");
-  showZipSteps(ready.length);
+  showZipSteps(ready.length, zipName);
   try {
-    await downloads.save({ filename: "fotos-listas.zip", data: z });
+    await downloads.save({ filename: zipName, data: z });
     setStatus("Guárdalo en Archivos y sigue los pasos de arriba.");
   } catch (e) {
     const c = e && e.code;
-    setStatus(c === "declined" ? "No se ha guardado. Vuelve a tocar «Guardar todas»." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Vuelve a intentarlo.");
+    setStatus(c === "declined" ? "No se ha guardado. Vuelve a intentarlo." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Vuelve a intentarlo.");
   }
 }
+const safeName = t => t.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+const groupPrefix = g => "anuncio" + g.n + (g.titleEl.value.trim() ? " " + safeName(g.titleEl.value) : "") + " - ";
+const saveGroup = g => saveItems(g.items, "anuncio-" + g.n + ".zip", () => "");
+const saveAll = () => saveItems(allItems(), "fotos-listas.zip", i => groups.length > 1 ? groupPrefix(i.group) : "");
 
 function updateHint() {
   hint.textContent = downloads
-    ? "Una foto: «Guardar» en su tarjeta, luego Compartir → «Guardar imagen». Todas a la vez: «Guardar todas» y los pasos que aparecen."
+    ? "Una foto: «Guardar» en su tarjeta, luego Compartir → «Guardar imagen». Varias: «Guardar fotos» en un anuncio, o «Guardar todas», y los pasos que aparecen."
     : "Para guardar, mantén pulsada la foto corregida y elige «Guardar en Fotos».";
 }
 
@@ -1450,17 +1566,16 @@ const NOVEMBER_BLOCK = [
   "🔥 Si te interesa, escríbenos cuanto antes",
 ].join("\n");
 const chars = t => [...t].length;
-const ad = { edited: false, running: null, sample: null };
+const ad = { sample: null };
 
 function block() { return $("block").value.trim().split("\n").map(l => l.trim()).filter(Boolean).join("\n"); }
 function room() { return MAX_AD - chars(block()) - 1; }   // the line break joining the two parts
-function updateCount() {
-  const n = chars($("adText").value), el = $("adCount");
-  el.textContent = n ? n + " / " + MAX_AD : "";
-  el.classList.toggle("over", n > MAX_AD);
+function updateCount(g) {
+  const n = chars(g.textEl.value);
+  g.countEl.textContent = n ? n + " / " + MAX_AD : "";
+  g.countEl.classList.toggle("over", n > MAX_AD);
 }
-function showListing() { $("listing").hidden = !items.some(i => i.result && !i.sample); }
-function setAdStatus(t) { $("adStatus").textContent = t; }
+function setGroupStatus(g, t) { g.statusEl.textContent = t; }
 
 function adPrompt(nPhotos, budget, notes, shorter) {
   return [
@@ -1507,55 +1622,47 @@ async function askLines(photos, notes, shorter) {
   return { title: String(out.titulo || "").trim(), lines, doubts: (Array.isArray(out.dudas) ? out.dudas : []).map(String).filter(Boolean), budget };
 }
 
-async function writeListing() {
-  if (!ad.sample) { setAdStatus("Aquí no se puede pedir a Claude la descripción. Ábrela desde la app de Claude o claude.ai."); return; }
-  const photos = items.filter(i => i.result && !i.sample).map(i => i.result.preview);
-  if (!photos.length || ad.running) return;
-  const btn = $("writeAd"), notes = $("notes").value.trim();
-  ad.running = true; btn.disabled = true;
-  setAdStatus("Escribiendo la descripción con " + photos.length + (photos.length === 1 ? " foto…" : " fotos…"));
+// Descriptions are written one listing at a time, in the order asked for,
+// so a batch of listings does not run into Claude's limit on calls at once.
+let writing = Promise.resolve();
+function writeListing(g) {
+  if (!ad.sample) { setGroupStatus(g, "Aquí no se puede pedir a Claude la descripción. Ábrela desde la app de Claude o claude.ai."); return; }
+  if (g.running || !g.items.some(i => i.result)) return;
+  g.running = true; g.writeBtn.disabled = true;
+  setGroupStatus(g, "En cola para escribir la descripción…");
+  writing = writing.then(() => writeNow(g)).catch(() => {});
+}
+async function writeNow(g) {
+  const photos = g.items.filter(i => i.result).map(i => i.result.preview);
+  if (!groups.includes(g) || !photos.length) { g.running = false; return; }
+  const notes = g.notesEl.value.trim();
+  setGroupStatus(g, "Escribiendo la descripción con " + photos.length + (photos.length === 1 ? " foto…" : " fotos…"));
   try {
     let r = await askLines(photos, notes, false);
     // One deliberate second pass if the lines overflow their room; never a loop.
     if (chars(r.lines.join("\n")) > r.budget) r = await askLines(photos, notes, true);
-    $("adTitle").value = r.title;
-    $("adText").value = r.lines.join("\n") + "\n" + block();
-    ad.edited = false;
-    updateCount();
-    const over = chars($("adText").value) - MAX_AD;
-    const d = $("adDoubts");
-    d.hidden = !r.doubts.length;
-    d.textContent = r.doubts.length ? "No se ve en las fotos, compruébalo o añádelo en las notas: " + r.doubts.join("; ") + "." : "";
-    setAdStatus(over > 0 ? "Se pasa " + over + " caracteres del límite: recorta alguna línea del producto." : "Lista. Revísala antes de publicar: es lo que va a leer el comprador.");
-    btn.textContent = "Rehacer descripción";
+    g.titleEl.value = r.title;
+    g.textEl.value = r.lines.join("\n") + "\n" + block();
+    g.edited = false; g.hasText = true;
+    updateCount(g);
+    const over = chars(g.textEl.value) - MAX_AD;
+    g.doubtsEl.hidden = !r.doubts.length;
+    g.doubtsEl.textContent = r.doubts.length ? "No se ve en las fotos, compruébalo o añádelo en las notas: " + r.doubts.join("; ") + "." : "";
+    setGroupStatus(g, over > 0 ? "Se pasa " + over + " caracteres del límite: recorta alguna línea del producto." : "Lista. Revísala antes de publicar: es lo que va a leer el comprador.");
+    g.writeBtn.textContent = "Rehacer descripción";
+    refreshGroups();
   } catch (e) {
     const c = e && e.code;
-    setAdStatus(c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
+    setGroupStatus(g, c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
       : c === "rate_limited" ? "Has llegado al límite de uso de Claude por ahora. Inténtalo más tarde."
       : c === "images_unavailable" ? "Esta vista no puede enviar fotos a Claude. Ábrela desde la app de Claude o claude.ai."
       : c === "session_expired" ? "Tu sesión ha caducado: vuelve a entrar en Claude."
       : "No ha salido la descripción. Toca el botón para intentarlo otra vez.");
-  } finally { ad.running = false; btn.disabled = false; }
+  } finally { g.running = false; g.writeBtn.disabled = false; }
 }
 
-function resetListing() {
-  $("adTitle").value = ""; $("adText").value = ""; $("notes").value = "";
-  $("adDoubts").hidden = true; setAdStatus(""); updateCount();
-  $("writeAd").textContent = "Escribir descripción"; ad.edited = false;
-}
-let newAdArmed = false;
-function newAd() {
-  if (busy) return;
-  // Two taps, so a stray one does not throw away a batch of photos.
-  if (!newAdArmed) { newAdArmed = true; $("newAd").textContent = "¿Borrar todo? Toca otra vez"; setTimeout(() => { newAdArmed = false; $("newAd").textContent = "Nuevo anuncio"; }, 4000); return; }
-  newAdArmed = false; $("newAd").textContent = "Nuevo anuncio";
-  for (const it of items) { if (it.el) it.el.remove(); if (it.result) URL.revokeObjectURL(it.result.url); if (it.beforeUrl) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
-  items = []; resetListing(); showListing(); $("zipSteps").hidden = true;
-  setBusy(false, "Elige las fotos del siguiente producto.");
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-async function copyField(id, btn) {
-  const el = $(id), text = el.value;
+async function copyField(el, btn) {
+  const text = el.value;
   if (!text) return;
   try { await navigator.clipboard.writeText(text); btn.textContent = "Copiado"; }
   catch (e) { el.focus(); el.select(); btn.textContent = "Selecciona y copia"; }
@@ -1563,7 +1670,8 @@ async function copyField(id, btn) {
 }
 
 // Read-only view of the results, for checking the page from a test runner.
-window.__photofixResults = () => items.map(i => ({ name: i.name, error: i.error || null, report: i.result ? i.result.report : null }));
+window.__photofixResults = () => (sampleItem ? [sampleItem] : []).concat(allItems()).map(i => ({ name: i.name, group: i.group ? i.group.n : null, error: i.error || null, report: i.result ? i.result.report : null }));
+window.__photofixGroups = () => groups.map(g => ({ n: g.n, photos: g.items.map(i => i.name), title: g.titleEl.value, text: g.textEl.value, status: g.statusEl.textContent }));
 
 // ---------- wiring ----------
 $("files").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
@@ -1575,12 +1683,6 @@ $("fill").addEventListener("input", () => { $("fillv").textContent = $("fill").v
 $("apply").addEventListener("click", applyAll);
 saveAllBtn.addEventListener("click", saveAll);
 $("zipClose").addEventListener("click", () => { $("zipSteps").hidden = true; });
-$("writeAd").addEventListener("click", writeListing);
-$("newAd").addEventListener("click", newAd);
-$("copyTitle").addEventListener("click", e => copyField("adTitle", e.currentTarget));
-$("copyText").addEventListener("click", e => copyField("adText", e.currentTarget));
-$("adText").addEventListener("input", () => { ad.edited = true; updateCount(); });
-$("adTitle").addEventListener("input", () => { ad.edited = true; });
 // The closing block is the seller's own and changes month to month; kept
 // in this browser only, as a convenience.
 try { $("block").value = localStorage.getItem("photofix-block") || NOVEMBER_BLOCK; } catch (e) { $("block").value = NOVEMBER_BLOCK; }
@@ -1593,16 +1695,16 @@ for (const id of ["fill", "ratio", "upright", "levels"]) $(id).addEventListener(
 
 (async () => {
   updateHint();
-  const sample = { id: nextId++, name: "ejemplo.jpg", srcUrl: "ejemplo.jpg", manualTurn: null, sample: true };
-  items.push(sample); cards.append(render(sample));
-  setBusy(true);
-  await run(sample);
-  if (sample.error) { sample.el.remove(); items = items.filter(i => i !== sample); }
-  setBusy(false, sample.error ? "Elige tus fotos para empezar." : "Así queda una foto. Elige las tuyas.");
+  sampleItem = { id: nextId++, name: "ejemplo.jpg", srcUrl: "ejemplo.jpg", manualTurn: null, sample: true };
+  cards.append(render(sampleItem));
+  await run(sampleItem);
+  if (sampleItem && sampleItem.error) { sampleItem.el.remove(); sampleItem = null; }
+  if (!groups.length) setStatus(sampleItem ? "Así queda una foto. Elige las tuyas." : "Elige las fotos de un producto para empezar.");
   if (window.claude && window.claude.use) {
     try { downloads = await window.claude.use("downloads"); } catch (e) { downloads = null; }
     try { ad.sample = await window.claude.use("sample"); } catch (e) { ad.sample = null; }
-    updateHint(); setBusy(busy);
+    updateHint();
   }
+  refreshGroups();
 })();
 </script>
