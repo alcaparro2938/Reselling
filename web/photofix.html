@@ -145,6 +145,19 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .bar .status { flex: 2; font-size: 13px; color: var(--muted); min-width: 0; }
 .bar button { flex: 1; max-width: 240px; }
 .groups { display: grid; gap: 22px; }
+.history { display: grid; gap: 10px; border-top: 2px solid var(--line); padding-top: 14px; }
+.history h2 { margin: 0; font-family: var(--font-display); font-size: 18px; }
+.history-lead { margin: 0; font-size: 13px; color: var(--muted); }
+.history-list { display: grid; gap: 8px; }
+.hist { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.hist summary { cursor: pointer; list-style: none; padding: 11px 14px; display: flex; gap: 10px; align-items: baseline; }
+.hist summary::-webkit-details-marker { display: none; }
+.hist summary b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.hist summary span { font: 500 12px/1 var(--font-data); color: var(--muted); flex: none; }
+.hist .hist-body { padding: 0 14px 14px; display: grid; gap: 8px; }
+.hist pre { margin: 0; white-space: pre-wrap; font: 13px/1.5 var(--font-body); background: var(--bg); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+.hist .row { margin-top: 0; flex-wrap: wrap; }
+.store-note { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
 .group { display: grid; gap: 12px; padding-top: 4px; }
 .group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 2px solid var(--accent); padding-top: 12px; }
 .group-head h2 { margin: 0; font-family: var(--font-display); font-size: 20px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
@@ -240,8 +253,14 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
   </section>
 
   <div class="groups" id="groups"></div>
+  <section class="history" id="history" hidden aria-labelledby="historyTitle">
+    <h2 id="historyTitle">Descripciones guardadas</h2>
+    <p class="history-lead">Cada descripción que escribes se guarda aquí, aunque quites su anuncio.</p>
+    <div class="history-list" id="historyList"></div>
+  </section>
   <div class="cards" id="cards" aria-live="polite"></div>
   <p class="hint" id="hint"></p>
+  <p class="store-note" id="storeNote"></p>
 </div>
 
 <div class="bar">
@@ -1231,7 +1250,8 @@ function render(item) {
       if (orig && !before.src) before.src = beforeSrc;
       before.hidden = !orig; after.hidden = orig; tag.textContent = orig ? "ANTES" : "DESPUÉS";
       flip.textContent = orig ? "Ver corregida" : "Ver original";
-      const sv = card.querySelector(".save"); if (sv) sv.textContent = orig ? "Guardar original" : "Guardar";
+      const sv = card.querySelector(".save");
+      if (sv) { sv.textContent = orig ? (item.file ? "Guardar original" : "Original en tu carrete") : "Guardar"; sv.disabled = busy || (orig && !item.file); }
     };
     flip.addEventListener("click", () => show(!item.showOriginal));
     card._show = show;
@@ -1282,7 +1302,8 @@ function moveItem(item, target) {
   target.cardsEl.append(item.el);
   // Both descriptions describe other photos now: mark them, rewrite on request.
   for (const g of [from, target]) if (g.items.length && g.hasText) setGroupStatus(g, "Las fotos han cambiado: toca «Rehacer descripción» si hace falta.");
-  if (!from.items.length) removeGroup(from, true);
+  if (!from.items.length) removeGroup(from, true); else saveGroupSoon(from, 0);
+  saveGroupSoon(target, 0);
   refreshGroups();
 }
 
@@ -1299,6 +1320,7 @@ async function run(item) {
       if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
       item.result = { blob: res.blob, preview: res.after || res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
       item.beforeUrl = res.before ? URL.createObjectURL(res.before) : null;
+      item.beforeBlob = res.before || null;
       item.saved = false; item.showOriginal = false;
       item.error = null;
       break;
@@ -1310,6 +1332,7 @@ async function run(item) {
     }
   }
   item.working = false; render(item);
+  if (item.result && !item.error && !item.sample) persistItem(item);
   await new Promise(r => setTimeout(r, 0));
 }
 
@@ -1359,21 +1382,49 @@ function addFiles(fileList, group) {
 async function turnOne(item) {
   if (busy) return;
   item.manualTurn = ((item.result ? item.result.report.turnCw : 0) + 90) % 360;
-  setBusy(true, "Girando…"); await run(item); setBusy(false, "Girada " + item.manualTurn + "°");
+  setBusy(true, "Girando…");
+  if (item.file) await run(item);
+  else { try { await rotateStored(item); } catch (e) { setBusy(false, "No se ha podido girar la foto guardada."); return; } }
+  setBusy(false, "Girada " + item.manualTurn + "°");
+}
+// A photo brought back from storage has no original on this page to process
+// again, so it is turned as it stands: a quarter turn of the corrected photo
+// and of its small copies.
+async function rotateStored(item) {
+  const turn = async blob => {
+    const img = await PF.loadImage(URL.createObjectURL(blob));
+    const c = document.createElement("canvas"); c.width = img.naturalHeight; c.height = img.naturalWidth;
+    const ctx = c.getContext("2d"); if (!ctx) throw new Error("sin memoria");
+    ctx.translate(c.width, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(img, 0, 0);
+    const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+    c.width = c.height = 0; URL.revokeObjectURL(img.src); img.src = "";
+    if (!out) throw new Error("sin memoria");
+    return out;
+  };
+  const full = await turn(item.result.blob || await fetchBlob(item.stored.full));
+  const preview = await turn(item.result.preview || await fetchBlob(item.stored.preview));
+  const rep = Object.assign({}, item.result.report, { turnCw: item.manualTurn, turnWhy: "manual", size: [item.result.report.size[1], item.result.report.size[0]] });
+  if (item.result.url.startsWith("blob:")) URL.revokeObjectURL(item.result.url);
+  item.result = { blob: full, preview, url: URL.createObjectURL(preview), report: rep };
+  item.saved = false; item.showOriginal = false;
+  render(item);
+  persistItem(item);
 }
 async function applyAll() {
-  const list = allItems();
-  if (busy || !list.length) return;
+  // Photos brought back from storage have no original here to reprocess.
+  const list = allItems().filter(i => i.file), skipped = allItems().length - list.length;
+  if (busy || !list.length) { if (skipped) setStatus("Las fotos guardadas no se pueden volver a recortar: sus originales están en tu carrete."); return; }
   setBusy(true);
   for (let i = 0; i < list.length; i++) { setStatus("Aplicando " + (i + 1) + " de " + list.length + "…"); await run(list[i]); }
-  setBusy(false, "Ajustes aplicados");
+  setBusy(false, "Ajustes aplicados" + (skipped ? " (" + skipped + " fotos guardadas sin original, sin cambios)" : ""));
 }
 
 /* ---------- listings ---------- */
 const groupName = g => "Anuncio " + g.n;
-function createGroup() {
-  const g = { id: nextGroup, n: nextGroup, items: [], edited: false, running: false, hasText: false };
-  nextGroup++;
+function createGroup(saved) {
+  const n = saved ? saved.n : nextGroup;
+  const g = { id: nextId++, n, key: saved ? saved.key : newKey(), created: saved ? saved.created : Date.now(), items: [], edited: false, running: false, hasText: false, doubts: [] };
+  nextGroup = Math.max(nextGroup, n + 1);
   const el = document.createElement("section"); el.className = "group"; el.setAttribute("aria-label", groupName(g));
   el.innerHTML = `
     <div class="group-head">
@@ -1399,7 +1450,7 @@ function createGroup() {
   const q = sel => el.querySelector(sel);
   Object.assign(g, { el, cardsEl: q(".cards"), notesEl: q(".gnotes"), titleEl: q(".gtitle"), textEl: q(".gtext"), countEl: q(".count"), doubtsEl: q(".gdoubts"), statusEl: q(".ad-status"), writeBtn: q(".gwrite") });
   // Labels point at their own listing's fields.
-  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl][i]; f.id = "g" + g.id + "f" + i; lab.htmlFor = f.id; });
+  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl][i]; f.id = "g" + g.n + "f" + i; lab.htmlFor = f.id; });
   q(".group-actions input").addEventListener("change", e => { addFiles(e.target.files, g); e.target.value = ""; });
   q(".gsave").addEventListener("click", () => saveGroup(g));
   const rm = q(".gremove");
@@ -1411,8 +1462,9 @@ function createGroup() {
   });
   q(".gcopyt").addEventListener("click", e => copyField(g.titleEl, e.currentTarget));
   q(".gcopyd").addEventListener("click", e => copyField(g.textEl, e.currentTarget));
-  g.textEl.addEventListener("input", () => { g.edited = true; updateCount(g); });
-  g.titleEl.addEventListener("input", () => { g.edited = true; refreshGroups(); });
+  g.textEl.addEventListener("input", () => { g.edited = true; updateCount(g); saveGroupSoon(g); saveHistorySoon(g); });
+  g.titleEl.addEventListener("input", () => { g.edited = true; refreshGroups(); saveGroupSoon(g); saveHistorySoon(g); });
+  g.notesEl.addEventListener("input", () => saveGroupSoon(g));
   g.writeBtn.addEventListener("click", () => writeListing(g));
   groups.push(g);
   groupsEl.prepend(el);          // the newest listing sits right under the picker
@@ -1420,7 +1472,8 @@ function createGroup() {
   return g;
 }
 function removeGroup(g, quiet) {
-  for (const it of g.items) { if (it.result) URL.revokeObjectURL(it.result.url); if (it.beforeUrl) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
+  for (const it of g.items) { if (it.result && it.result.url.startsWith("blob:")) URL.revokeObjectURL(it.result.url); if (it.beforeUrl && it.beforeUrl.startsWith("blob:")) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
+  forgetGroup(g);
   for (const job of queue) if (job.group === g) job.items = [];
   g.items = []; g.el.remove();
   groups = groups.filter(x => x !== g);
@@ -1431,7 +1484,8 @@ function refreshGroups() {
   for (const g of groups) {
     g.el.querySelector(".gname").textContent = groupName(g);
     const done = g.items.filter(i => i.result).length, title = g.titleEl.value.trim();
-    g.el.querySelector(".sub").textContent = (title ? title + " · " : "") + g.items.length + (g.items.length === 1 ? " foto" : " fotos") + (done < g.items.length ? " (" + done + " listas)" : "");
+    const saving = store.ok && (g.items.some(i => i.uploading) || g.dirty);
+    g.el.querySelector(".sub").textContent = (title ? title + " · " : "") + g.items.length + (g.items.length === 1 ? " foto" : " fotos") + (done < g.items.length ? " (" + done + " listas)" : "") + (store.ok && done ? (saving ? " · guardando…" : " · guardado") : "");
     for (const it of g.items) if (it.el && it.result) {
       const old = it.el.querySelector(".move"); if (old) old.replaceWith(moveControl(it));
     }
@@ -1458,14 +1512,19 @@ async function originalFile(item) {
   return { name: stem(item.name) + ".jpg", blob };
 }
 async function fileToSave(item) {
-  return item.showOriginal ? originalFile(item) : { name: outName(item), blob: item.result.blob };
+  if (item.showOriginal) {
+    if (!item.file) throw { code: "no_original" };
+    return originalFile(item);
+  }
+  return { name: outName(item), blob: item.result.blob || await fetchBlob(item.stored.full) };
 }
 function markSaved(item) { item.saved = true; if (item.el && item.result) render(item); }
 async function saveOne(item) {
   if (!item.result) return;
   if (!downloads) { setStatus("Mantén pulsada la foto y elige «Guardar en Fotos»."); return; }
   let f;
-  try { f = await fileToSave(item); } catch (e) { setStatus("No se ha podido preparar la original: el iPhone va justo de memoria."); return; }
+  try { f = await fileToSave(item); }
+  catch (e) { setStatus(e && e.code === "no_original" ? "Esta foto viene de una visita anterior: la original sigue en tu carrete." : e && e.code === "missing" ? "No se encuentra la foto guardada." : "No se ha podido preparar la foto: el iPhone va justo de memoria."); return; }
   try { await downloads.save({ filename: f.name, data: f.blob }); markSaved(item); setStatus("Guardada: " + f.name); }
   catch (e) { const c = e && e.code; setStatus(c === "declined" ? "No se ha guardado." : c === "rate_limited" ? "Espera un momento y vuelve a pulsar Guardar." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Mantén pulsada la foto para guardarla."); }
 }
@@ -1633,7 +1692,9 @@ function writeListing(g) {
   writing = writing.then(() => writeNow(g)).catch(() => {});
 }
 async function writeNow(g) {
-  const photos = g.items.filter(i => i.result).map(i => i.result.preview);
+  let photos = [];
+  try { photos = await Promise.all(g.items.filter(i => i.result).map(i => i.result.preview || fetchBlob(i.stored.preview))); }
+  catch (e) { setGroupStatus(g, "No se encuentran las fotos guardadas de este anuncio."); g.running = false; g.writeBtn.disabled = false; return; }
   if (!groups.includes(g) || !photos.length) { g.running = false; return; }
   const notes = g.notesEl.value.trim();
   setGroupStatus(g, "Escribiendo la descripción con " + photos.length + (photos.length === 1 ? " foto…" : " fotos…"));
@@ -1643,8 +1704,9 @@ async function writeNow(g) {
     if (chars(r.lines.join("\n")) > r.budget) r = await askLines(photos, notes, true);
     g.titleEl.value = r.title;
     g.textEl.value = r.lines.join("\n") + "\n" + block();
-    g.edited = false; g.hasText = true;
+    g.edited = false; g.hasText = true; g.doubts = r.doubts;
     updateCount(g);
+    saveGroupSoon(g, 0); saveHistorySoon(g, 0);
     const over = chars(g.textEl.value) - MAX_AD;
     g.doubtsEl.hidden = !r.doubts.length;
     g.doubtsEl.textContent = r.doubts.length ? "No se ve en las fotos, compruébalo o añádelo en las notas: " + r.doubts.join("; ") + "." : "";
@@ -1659,6 +1721,172 @@ async function writeNow(g) {
       : c === "session_expired" ? "Tu sesión ha caducado: vuelve a entrar en Claude."
       : "No ha salido la descripción. Toca el botón para intentarlo otra vez.");
   } finally { g.running = false; g.writeBtn.disabled = false; }
+}
+
+/* ----------------------------------------------------------------------
+   Keeping everything between visits, in the seller's Claude account rather
+   than on the phone: each listing is one document (notes, title, text and
+   the ids of its photos) under the viewer's own private part of the
+   artifact's store, and each photo is stored as three files -- the
+   corrected photo at full size, to save again, and small copies of it and
+   of the original, to show. Full-size originals are not kept: they are
+   large and already in the camera roll. Every description also goes to a
+   history document of its own, which outlives its listing.
+   ---------------------------------------------------------------------- */
+const store = { ok: false, db: null, assets: null, base: null, history: [] };
+const newKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function fetchBlob(id) {
+  const r = await fetch("/_blob/" + id);
+  if (!r.ok) throw { code: "missing" };
+  return r.blob();
+}
+const slimReport = r => ({ turnCw: r.turnCw || 0, turnWhy: r.turnWhy || "", turnUnsure: r.turnUnsure || "", angle: r.angle || 0, hand: !!r.hand, dropped: r.dropped || 0, size: r.size, notes: r.notes || [] });
+function serializeGroup(g) {
+  return {
+    kind: "anuncio", key: g.key, n: g.n, created: g.created, updated: Date.now(),
+    notes: g.notesEl.value, title: g.titleEl.value, text: g.textEl.value,
+    hasText: !!g.hasText, edited: !!g.edited, doubts: g.doubts || [],
+    photos: g.items.filter(i => i.stored && i.result).map(i => ({ key: i.key, name: i.name, full: i.stored.full, preview: i.stored.preview, before: i.stored.before, report: slimReport(i.result.report), manualTurn: i.manualTurn == null ? null : i.manualTurn })),
+  };
+}
+let storeWarned = false;
+function storeError(e) {
+  const c = e && e.code;
+  if (storeWarned) return;
+  storeWarned = true;
+  $("storeNote").textContent = c === "quota_exceeded" || c === "quota_or_state" ? "El almacenamiento está lleno: quita anuncios que ya no necesites para seguir guardando."
+    : "No se ha podido guardar algún cambio. Se volverá a intentar con el siguiente.";
+  setTimeout(() => { storeWarned = false; }, 20000);
+}
+// One write at a time per document, and a burst of typing becomes one write.
+function saveGroupSoon(g, delay = 700) {
+  if (!store.ok) return;
+  g.dirty = true; refreshGroups();
+  clearTimeout(g.saveTimer);
+  g.saveTimer = setTimeout(() => saveGroupNow(g), delay);
+}
+function saveGroupNow(g) {
+  if (!store.ok) return Promise.resolve();
+  clearTimeout(g.saveTimer);
+  g.saveChain = (g.saveChain || Promise.resolve()).then(async () => {
+    if (!groups.includes(g)) return;
+    g.dirty = false;
+    try { await store.base.doc("anuncio-" + g.key).set(serializeGroup(g)); $("storeNote").textContent = ""; }
+    catch (e) { g.dirty = true; storeError(e); }
+    refreshGroups();
+  });
+  return g.saveChain;
+}
+function saveHistorySoon(g, delay = 900) {
+  if (!store.ok) return;
+  clearTimeout(g.histTimer);
+  g.histTimer = setTimeout(() => {
+    const text = g.textEl.value.trim();
+    if (!text) return;
+    const entry = { kind: "descripcion", listing: g.key, n: g.n, title: g.titleEl.value.trim(), text, created: g.created, updated: Date.now() };
+    g.histChain = (g.histChain || Promise.resolve()).then(async () => {
+      try { await store.base.doc("desc-" + g.key).set(entry); } catch (e) { storeError(e); return; }
+      store.history = store.history.filter(h => h.listing !== g.key).concat([entry]);
+      renderHistory();
+    });
+  }, delay);
+}
+// Photos go up one after another, behind the work on the page.
+let uploadChain = Promise.resolve();
+function persistItem(item) {
+  if (!store.ok || item.sample || !item.result || !item.result.blob) return;
+  if (!item.key) item.key = newKey();
+  item.uploading = true; refreshGroups();
+  uploadChain = uploadChain.then(async () => {
+    if (!allItems().includes(item)) { item.uploading = false; return; }
+    const old = item.stored;
+    try {
+      const up = b => store.assets.upload(b, { type: "image/jpeg" });
+      const full = await up(item.result.blob), prev = await up(item.result.preview);
+      const before = item.beforeBlob ? await up(item.beforeBlob) : (old && old.before ? { id: old.before } : null);
+      item.stored = { full: full.id, preview: prev.id, before: before ? before.id : null };
+      await saveGroupNow(item.group);
+      // The superseded files go only once the listing points at the new ones.
+      if (old) for (const id of [old.full, old.preview]) store.assets.delete(id).catch(() => {});
+      if (old && old.before && old.before !== item.stored.before) store.assets.delete(old.before).catch(() => {});
+    } catch (e) { storeError(e); }
+    item.uploading = false; refreshGroups();
+  });
+}
+function forgetGroup(g) {
+  if (!store.ok) return;
+  clearTimeout(g.saveTimer);
+  const ids = g.items.flatMap(i => i.stored ? [i.stored.full, i.stored.preview, i.stored.before].filter(Boolean) : []);
+  (g.saveChain || Promise.resolve()).then(async () => {
+    try { await store.base.doc("anuncio-" + g.key).delete(); } catch (e) { storeError(e); return; }
+    for (const id of ids) store.assets.delete(id).catch(() => {});
+  });
+}
+
+function restoreGroup(doc) {
+  const g = createGroup({ key: doc.key, n: doc.n || nextGroup, created: doc.created || Date.now() });
+  g.notesEl.value = doc.notes || ""; g.titleEl.value = doc.title || ""; g.textEl.value = doc.text || "";
+  g.hasText = !!doc.hasText; g.edited = !!doc.edited; g.doubts = Array.isArray(doc.doubts) ? doc.doubts : [];
+  if (g.hasText) { g.writeBtn.textContent = "Rehacer descripción"; setGroupStatus(g, "Guardado. Revísalo antes de publicar."); }
+  if (g.doubts.length) { g.doubtsEl.hidden = false; g.doubtsEl.textContent = "No se ve en las fotos, compruébalo o añádelo en las notas: " + g.doubts.join("; ") + "."; }
+  updateCount(g);
+  for (const ph of Array.isArray(doc.photos) ? doc.photos : []) {
+    if (!ph || !ph.full || !ph.preview) continue;
+    const it = { id: nextId++, key: ph.key || newKey(), name: ph.name || "foto.jpg", file: null, srcUrl: null, manualTurn: ph.manualTurn == null ? null : ph.manualTurn, group: g,
+      stored: { full: ph.full, preview: ph.preview, before: ph.before || null },
+      result: { blob: null, preview: null, url: "/_blob/" + ph.preview, report: Object.assign({ size: [0, 0], notes: [] }, ph.report || {}) },
+      beforeUrl: ph.before ? "/_blob/" + ph.before : null };
+    g.items.push(it);
+    g.cardsEl.append(render(it));
+  }
+  return g;
+}
+function renderHistory() {
+  const list = $("historyList"), entries = store.history.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  $("history").hidden = !entries.length;
+  list.textContent = "";
+  for (const h of entries) {
+    const d = document.createElement("details"); d.className = "hist";
+    const sum = document.createElement("summary");
+    const b = document.createElement("b"); b.textContent = h.title || ("Anuncio " + (h.n || ""));
+    const when = document.createElement("span"); when.textContent = new Date(h.updated || h.created || Date.now()).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    sum.append(b, when);
+    const body = document.createElement("div"); body.className = "hist-body";
+    const pre = document.createElement("pre"); pre.textContent = h.text;
+    const row = document.createElement("div"); row.className = "row";
+    const mk = (label, fn, cls) => { const x = document.createElement("button"); x.type = "button"; x.className = "ghost small" + (cls ? " " + cls : ""); x.textContent = label; x.addEventListener("click", e => fn(e.currentTarget)); return x; };
+    const temp = text => { const t = document.createElement("textarea"); t.value = text; return t; };
+    row.append(
+      mk("Copiar título", btn => copyField(temp(h.title || ""), btn)),
+      mk("Copiar descripción", btn => copyField(temp(h.text), btn)),
+      mk("Borrar", btn => {
+        // Two taps: a deleted description is gone.
+        if (!btn._armed) { btn._armed = true; btn.textContent = "¿Borrar? Toca otra vez"; setTimeout(() => { btn._armed = false; btn.textContent = "Borrar"; }, 4000); return; }
+        store.base.doc("desc-" + h.listing).delete().then(() => { store.history = store.history.filter(x => x !== h); renderHistory(); }).catch(storeError);
+      }));
+    body.append(pre, row); d.append(sum, body); list.append(d);
+  }
+}
+async function openStore() {
+  if (!(window.claude && window.claude.use)) return false;
+  const [db, assets, user] = await Promise.all(["db", "assets", "user"].map(n => window.claude.use(n).catch(() => null)));
+  const uid = user ? await user.id() : null;
+  if (!db || !assets || !uid) { $("storeNote").textContent = "En esta vista no se puede guardar: lo que hagas se perderá al cerrar."; return false; }
+  Object.assign(store, { db, assets, base: db.collection("data/users/" + uid) });
+  try {
+    const snap = await store.base.where("kind", "in", ["anuncio", "descripcion"]).get();
+    const docs = snap.docs.filter(d => d.exists).map(d => d.data());
+    store.history = docs.filter(d => d.kind === "descripcion");
+    const listings = docs.filter(d => d.kind === "anuncio").sort((a, b) => (a.created || 0) - (b.created || 0));
+    store.ok = true;
+    for (const doc of listings) restoreGroup(doc);
+    renderHistory();
+    return listings.length > 0;
+  } catch (e) {
+    $("storeNote").textContent = "No se ha podido abrir lo guardado. Lo que hagas ahora se guardará igualmente.";
+    store.ok = true;
+    return false;
+  }
 }
 
 async function copyField(el, btn) {
@@ -1695,11 +1923,18 @@ for (const id of ["fill", "ratio", "upright", "levels"]) $(id).addEventListener(
 
 (async () => {
   updateHint();
-  sampleItem = { id: nextId++, name: "ejemplo.jpg", srcUrl: "ejemplo.jpg", manualTurn: null, sample: true };
-  cards.append(render(sampleItem));
-  await run(sampleItem);
-  if (sampleItem && sampleItem.error) { sampleItem.el.remove(); sampleItem = null; }
-  if (!groups.length) setStatus(sampleItem ? "Así queda una foto. Elige las tuyas." : "Elige las fotos de un producto para empezar.");
+  setStatus("Abriendo lo guardado…");
+  const restored = await openStore().catch(() => false);
+  if (restored) {
+    const n = allItems().length;
+    setStatus(groups.length + (groups.length === 1 ? " anuncio guardado" : " anuncios guardados") + " · " + n + (n === 1 ? " foto" : " fotos"));
+  } else if (!groups.length) {
+    sampleItem = { id: nextId++, name: "ejemplo.jpg", srcUrl: "ejemplo.jpg", manualTurn: null, sample: true };
+    cards.append(render(sampleItem));
+    await run(sampleItem);
+    if (sampleItem && sampleItem.error) { sampleItem.el.remove(); sampleItem = null; }
+    if (!groups.length) setStatus(sampleItem ? "Así queda una foto. Elige las tuyas." : "Elige las fotos de un producto para empezar.");
+  }
   if (window.claude && window.claude.use) {
     try { downloads = await window.claude.use("downloads"); } catch (e) { downloads = null; }
     try { ad.sample = await window.claude.use("sample"); } catch (e) { ad.sample = null; }
