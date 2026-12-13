@@ -50,10 +50,10 @@ body::before {
   content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
   z-index: 10; background: var(--bg);
 }
-.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 /* Sidebar: a drawer from the left on a phone, a fixed column from 900px. */
-.layout { display: grid; gap: 20px; align-items: start; }
-.main { display: grid; gap: 16px; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .head-text { flex: 1; min-width: 0; }
 .sidebar {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 30; width: min(86vw, 330px);
@@ -129,7 +129,7 @@ details.settings summary::-webkit-details-marker { display: none; }
 details.settings summary::after { content: "Mostrar"; color: var(--muted); font-weight: 500; font-size: 13px; }
 details.settings[open] summary::after { content: "Ocultar"; }
 .grid-set { display: grid; gap: 14px; padding: 0 16px 16px; grid-template-columns: 1fr; }
-@media (min-width: 640px) { .grid-set { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 640px) { .grid-set { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .grid-set label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .grid-set select, .grid-set input[type=range] { width: 100%; }
 .grid-set select {
@@ -140,8 +140,8 @@ details.settings[open] summary::after { content: "Ocultar"; }
 .val { font-family: var(--font-data); color: var(--ink); }
 .check { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--ink) !important; }
 
-.cards { display: grid; gap: 16px; grid-template-columns: 1fr; }
-@media (min-width: 760px) { .cards { grid-template-columns: 1fr 1fr; } }
+.cards { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; min-width: 0; }
 .stage { position: relative; background: var(--bg); display: grid; place-items: center; min-height: 220px; }
 .stage img { display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto; object-fit: contain; -webkit-touch-callout: default; }
@@ -189,7 +189,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .bar .status { flex: 2; font-size: 13px; color: var(--muted); min-width: 0; }
 .bar button { flex: 1; max-width: 240px; }
-.groups { display: grid; gap: 22px; }
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .history { display: grid; gap: 10px; border-top: 2px solid var(--line); padding-top: 14px; }
 .history h2 { margin: 0; font-family: var(--font-display); font-size: 18px; }
 .history-lead { margin: 0; font-size: 13px; color: var(--muted); }
@@ -203,7 +203,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hist pre { margin: 0; white-space: pre-wrap; font: 13px/1.5 var(--font-body); background: var(--bg); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
 .hist .row { margin-top: 0; flex-wrap: wrap; }
 .store-note { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
-.group { display: grid; gap: 12px; padding-top: 4px; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 4px; }
 .group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 2px solid var(--accent); padding-top: 12px; }
 .group-head h2 { margin: 0; font-family: var(--font-display); font-size: 20px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .group-head .sub { display: block; font: 500 13px/1.3 var(--font-body); color: var(--muted); margin-top: 2px; }
@@ -212,7 +212,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .group-actions label.small input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .group-actions label.small:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 .move { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-height: 34px; max-width: 100%; }
-.listing { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+.listing { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .listing-head, .field-head { display: flex; align-items: center; gap: 10px; }
 .listing-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; flex: 1; }
 .field-head label { flex: 1; margin: 0; }
@@ -227,6 +227,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px; }
 .count { font: 500 12px/1 var(--font-data); color: var(--muted); }
 .count.over { color: var(--danger); }
+.prompt-row { display: flex; gap: 8px; }
+.prompt-row input { flex: 1; min-width: 0; width: auto !important; }
+.prompt-row button { flex: none; }
+.gundo { justify-self: start; margin-top: 8px; }
 .ad-status { margin: 0; font-size: 13px; color: var(--muted); min-height: 1em; }
 .steps { background: var(--accent-soft); border-radius: var(--radius); padding: 16px; display: grid; gap: 10px; scroll-margin-top: calc(110px + env(safe-area-inset-top, 0px)); }
 .steps h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
@@ -1509,6 +1513,14 @@ function createGroup(saved) {
       <div class="field"><div class="field-head"><label>Descripción</label><span class="count"></span><button class="ghost small gcopyd" type="button">Copiar</button></div>
         <textarea class="gtext" rows="13"></textarea></div>
       <div class="note gdoubts" hidden></div>
+      <div class="field gchange" hidden>
+        <label>Cambiar la descripción con una instrucción</label>
+        <div class="prompt-row">
+          <input class="gprompt" type="text" autocomplete="off" enterkeyhint="send" placeholder="Ej.: quita la caja y di que la pantalla es nueva">
+          <button class="gapply" type="button">Cambiar</button>
+        </div>
+        <button class="ghost small gundo" type="button" hidden>Deshacer el último cambio</button>
+      </div>
       <p class="ad-status" aria-live="polite"></p>
       <button class="gwrite" type="button">Escribir descripción</button>
     </div>
@@ -1516,7 +1528,11 @@ function createGroup(saved) {
   const q = sel => el.querySelector(sel);
   Object.assign(g, { el, cardsEl: q(".cards"), notesEl: q(".gnotes"), titleEl: q(".gtitle"), textEl: q(".gtext"), countEl: q(".count"), doubtsEl: q(".gdoubts"), statusEl: q(".ad-status"), writeBtn: q(".gwrite") });
   // Labels point at their own listing's fields.
-  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl][i]; f.id = "g" + g.n + "f" + i; lab.htmlFor = f.id; });
+  Object.assign(g, { changeBox: q(".gchange"), promptEl: q(".gprompt"), applyBtn: q(".gapply"), undoBtn: q(".gundo") });
+  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl, g.promptEl][i]; f.id = "g" + g.n + "f" + i; lab.htmlFor = f.id; });
+  g.applyBtn.addEventListener("click", () => changeListing(g));
+  g.promptEl.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); changeListing(g); } });
+  g.undoBtn.addEventListener("click", () => undoChange(g));
   q(".group-actions input").addEventListener("change", e => { addFiles(e.target.files, g); e.target.value = ""; });
   q(".gsave").addEventListener("click", () => saveGroup(g));
   const rm = q(".gremove");
@@ -1761,6 +1777,7 @@ const ad = { sample: null };
 function block() { return $("block").value.trim().split("\n").map(l => l.trim()).filter(Boolean).join("\n"); }
 function room() { return MAX_AD - chars(block()) - 1; }   // the line break joining the two parts
 function updateCount(g) {
+  if (g.changeBox) g.changeBox.hidden = !g.textEl.value.trim();
   const n = chars(g.textEl.value);
   g.countEl.textContent = n ? n + " / " + MAX_AD : "";
   g.countEl.classList.toggle("over", n > MAX_AD);
@@ -1836,6 +1853,7 @@ async function writeNow(g) {
     g.titleEl.value = r.title;
     g.textEl.value = r.lines.join("\n") + "\n" + block();
     g.edited = false; g.hasText = true; g.doubts = r.doubts;
+    g.undo = null; g.undoBtn.hidden = true; g.undoBtn.textContent = "Deshacer el último cambio";
     updateCount(g);
     saveGroupSoon(g, 0); saveHistorySoon(g, 0);
     const over = chars(g.textEl.value) - MAX_AD;
@@ -2020,6 +2038,101 @@ async function openStore() {
     store.ok = true;
     return false;
   }
+}
+
+/* ----------------------------------------------------------------------
+   Changing a description with an instruction ("quita la caja", "más corta",
+   "di que la pantalla es nueva"). The closing block is split off first and
+   put back word for word afterwards, as when writing; Claude rewrites only
+   the product lines (and the title, if asked), under the same rules and in
+   the same room. What the seller says in the instruction counts as
+   confirmed, so it may add facts the photos do not show.
+   ---------------------------------------------------------------------- */
+function splitText(text) {
+  const blk = block(), t = text.replace(/\s+$/, "");
+  if (blk && t.endsWith(blk)) return { product: t.slice(0, t.length - blk.length).replace(/\s+$/, ""), withBlock: true };
+  return { product: t, withBlock: false };
+}
+function changePrompt(title, product, instruction, budget, withBlock, nPhotos) {
+  return [
+    "Ajustas un anuncio de Wallapop de un revendedor de iPhones y otros dispositivos de segunda mano en Alicante.",
+    nPhotos ? "Te paso también " + nPhotos + " foto(s) del producto, por si la instrucción se refiere a algo que se ve en ellas." : "",
+    "",
+    "Título actual: " + (title || "(sin título)"),
+    withBlock ? "Líneas del producto actuales (el bloque final de envío, zona, perfil y valoraciones lo añado yo y no lo ves):" : "Texto actual del anuncio:",
+    product,
+    "",
+    "Cambio que pide el vendedor: " + instruction,
+    "",
+    "Haz ese cambio y nada más: conserva el resto tal como está salvo lo que haga falta para que encaje.",
+    "Reglas que se siguen cumpliendo:",
+    "- En español, un emoji al principio de cada línea, sin líneas en blanco.",
+    "- Solo datos visibles en las fotos o confirmados por el vendedor; lo que dice en esta instrucción cuenta como confirmado.",
+    "- Sin IMEI, números de serie ni otros identificadores privados.",
+    "- MÁXIMO " + budget + " caracteres en total para todas las líneas juntas, contando emojis, espacios, signos y saltos de línea.",
+    "- El título cambia solo si la instrucción lo pide o si deja de ser cierto; como mucho 50 caracteres, sin emojis.",
+    "",
+    "Responde solo con JSON, con esta forma exacta:",
+    "{\"titulo\": \"...\", \"lineas\": [\"📱 ...\", \"🔎 ...\"]}",
+  ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+function changeListing(g) {
+  const instruction = g.promptEl.value.trim();
+  if (!instruction) { g.promptEl.focus(); return; }
+  if (!ad.sample) { setGroupStatus(g, "Aquí no se puede pedir a Claude el cambio. Ábrela desde la app de Claude o claude.ai."); return; }
+  if (!g.textEl.value.trim()) { setGroupStatus(g, "Primero escribe la descripción."); return; }
+  if (g.running) return;
+  g.running = true; g.applyBtn.disabled = true; g.writeBtn.disabled = true;
+  setGroupStatus(g, "En cola para cambiar la descripción…");
+  writing = writing.then(() => changeNow(g, instruction)).catch(() => {});
+}
+async function changeNow(g, instruction) {
+  const { product, withBlock } = splitText(g.textEl.value);
+  const budget = withBlock ? room() : MAX_AD;
+  setGroupStatus(g, "Cambiando: «" + instruction + "»…");
+  try {
+    let photos = [];
+    try { photos = await Promise.all(g.items.filter(i => i.result).map(i => i.result.preview || fetchBlob(i.stored.preview))); } catch (e) { photos = []; }
+    const caps = await ad.sample.limits().catch(() => null), max = caps && caps.images ? caps.images.maxCount : 0;
+    const imgs = photos.slice(0, max);
+    const ask = async extra => {
+      const out = await ad.sample.json(changePrompt(g.titleEl.value.trim(), product, instruction + (extra || ""), budget, withBlock, imgs.length), { images: imgs.length ? imgs : undefined, cache: false });
+      const lines = (Array.isArray(out && out.lineas) ? out.lineas : []).map(l => String(l).trim()).filter(Boolean);
+      if (!lines.length) throw { code: "empty_completion" };
+      return { title: String(out.titulo || "").trim(), lines };
+    };
+    let r = await ask();
+    // One deliberate second pass if it overflows; never a loop.
+    if (chars(r.lines.join("\n")) > budget) r = await ask(". Tu versión anterior se pasaba del límite: acórtala sin perder el cambio pedido.");
+    g.undo = { title: g.titleEl.value, text: g.textEl.value };
+    if (r.title) g.titleEl.value = r.title;
+    g.textEl.value = r.lines.join("\n") + (withBlock ? "\n" + block() : "");
+    g.hasText = true; g.edited = true;
+    updateCount(g);
+    g.promptEl.value = "";
+    g.undoBtn.hidden = false;
+    const over = chars(g.textEl.value) - MAX_AD;
+    setGroupStatus(g, over > 0 ? "Cambiado, pero se pasa " + over + " caracteres del límite: pide que lo acorte." : "Cambiado. Si no te gusta, «Deshacer el último cambio».");
+    saveGroupSoon(g, 0); saveHistorySoon(g, 0);
+    refreshGroups();
+  } catch (e) {
+    const c = e && e.code;
+    setGroupStatus(g, c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
+      : c === "rate_limited" ? "Has llegado al límite de uso de Claude por ahora. Inténtalo más tarde."
+      : c === "refused" ? "Claude no ha querido hacer ese cambio. Prueba a decirlo de otra forma."
+      : "No ha salido el cambio. Vuelve a tocar «Cambiar».");
+  } finally { g.running = false; g.applyBtn.disabled = false; g.writeBtn.disabled = false; }
+}
+function undoChange(g) {
+  if (!g.undo) return;
+  const now = { title: g.titleEl.value, text: g.textEl.value };
+  g.titleEl.value = g.undo.title; g.textEl.value = g.undo.text;
+  g.undo = now;                      // a second tap redoes it
+  g.undoBtn.textContent = g.undoBtn.textContent.startsWith("Deshacer") ? "Rehacer el cambio" : "Deshacer el último cambio";
+  updateCount(g);
+  setGroupStatus(g, g.undoBtn.textContent.startsWith("Rehacer") ? "Vuelta a la versión anterior." : "Cambio aplicado otra vez.");
+  saveGroupSoon(g, 0); saveHistorySoon(g, 0);
+  refreshGroups();
 }
 
 async function copyField(el, btn) {
