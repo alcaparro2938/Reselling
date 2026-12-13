@@ -144,6 +144,22 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 .bar .status { flex: 2; font-size: 13px; color: var(--muted); min-width: 0; }
 .bar button { flex: 1; max-width: 240px; }
+.listing { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+.listing-head, .field-head { display: flex; align-items: center; gap: 10px; }
+.listing-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; flex: 1; }
+.field-head label { flex: 1; margin: 0; }
+.listing label, .wide label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.listing input[type=text], .listing textarea, .wide textarea {
+  width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-sizing: border-box; resize: vertical;
+}
+.listing textarea#adText { font-size: 14px; line-height: 1.5; }
+.wide { grid-column: 1 / -1; display: grid; gap: 6px; }
+.wide textarea { font-size: 13px; }
+button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px; }
+.count { font: 500 12px/1 var(--font-data); color: var(--muted); }
+.count.over { color: var(--danger); }
+.ad-status { margin: 0; font-size: 13px; color: var(--muted); min-height: 1em; }
 .steps { background: var(--accent-soft); border-radius: var(--radius); padding: 16px; display: grid; gap: 10px; scroll-margin-top: calc(110px + env(safe-area-inset-top, 0px)); }
 .steps h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
 .steps ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
@@ -163,7 +179,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     </div>
     <div>
       <h1>Photofix</h1>
-      <p>Pone el móvil de pie, lo endereza y lo centra. Las fotos no salen de tu dispositivo.</p>
+      <p>Pone el móvil de pie, lo endereza, lo centra y escribe el anuncio.</p>
     </div>
   </header>
 
@@ -192,9 +208,36 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
       </div>
       <label class="check"><input id="upright" type="checkbox" checked> Poner el móvil de pie</label>
       <label class="check"><input id="levels" type="checkbox" checked> Retoque suave de luz</label>
+      <div class="wide">
+        <label for="block">Bloque final de todos los anuncios (envío, zona, perfil, valoraciones)</label>
+        <textarea id="block" rows="7" spellcheck="false"></textarea>
+        <button class="ghost small" id="blockReset" type="button">Volver al de noviembre</button>
+      </div>
       <button class="ghost apply" id="apply" type="button">Aplicar a todas</button>
     </div>
   </details>
+
+  <section class="listing" id="listing" hidden aria-labelledby="listingTitle">
+    <div class="listing-head">
+      <h2 id="listingTitle">Anuncio</h2>
+      <button class="ghost small" id="newAd" type="button">Nuevo anuncio</button>
+    </div>
+    <div>
+      <label for="notes">Lo que no se ve en las fotos (opcional)</label>
+      <textarea id="notes" rows="2" placeholder="Ej.: 256 GB, batería 86 %, tapa trasera cambiada, con caja"></textarea>
+    </div>
+    <div class="field">
+      <div class="field-head"><label for="adTitle">Título</label><button class="ghost small" id="copyTitle" type="button">Copiar</button></div>
+      <input id="adTitle" type="text" autocomplete="off">
+    </div>
+    <div class="field">
+      <div class="field-head"><label for="adText">Descripción</label><span class="count" id="adCount"></span><button class="ghost small" id="copyText" type="button">Copiar</button></div>
+      <textarea id="adText" rows="13"></textarea>
+    </div>
+    <div class="note" id="adDoubts" hidden></div>
+    <p class="ad-status" id="adStatus" aria-live="polite"></p>
+    <button id="writeAd" type="button">Escribir descripción</button>
+  </section>
 
   <section class="steps" id="zipSteps" hidden aria-labelledby="zipTitle">
     <h2 id="zipTitle">Pasar las <span id="zipCount">0</span> fotos al carrete</h2>
@@ -1222,7 +1265,7 @@ async function run(item) {
       const res = await PF.process(img, o);
       if (item.result) { URL.revokeObjectURL(item.result.url); }
       if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
-      item.result = { blob: res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
+      item.result = { blob: res.blob, preview: res.after || res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
       item.beforeUrl = res.before ? URL.createObjectURL(res.before) : null;
       item.saved = false; resetSaveQueue();
       item.error = null;
@@ -1249,10 +1292,16 @@ async function addFiles(fileList) {
   const fresh = files.map(f => ({ id: nextId++, name: f.name, srcUrl: URL.createObjectURL(f), manualTurn: null }));
   items.push(...fresh);
   for (const it of fresh) cards.append(render(it));
+  // Shown at once, so the notes can be typed while the photos are worked on.
+  $("listing").hidden = false;
+  if (!$("adText").value) setAdStatus("Mientras se procesan las fotos, puedes escribir arriba lo que no se ve en ellas.");
   setBusy(true);
   for (let i = 0; i < fresh.length; i++) { setStatus("Procesando " + (i + 1) + " de " + fresh.length + "…"); await run(fresh[i]); }
   setBusy(false, items.length + (items.length === 1 ? " foto lista" : " fotos listas"));
   updateHint();
+  showListing();
+  // Written straight away, unless the seller has already been editing it.
+  if (!ad.edited) writeListing();
 }
 
 async function turnOne(item) {
@@ -1345,6 +1394,139 @@ function updateHint() {
     : "Para guardar, mantén pulsada la foto corregida y elige «Guardar en Fotos».";
 }
 
+/* ----------------------------------------------------------------------
+   The listing text. Rules from the seller's own "Descripciones Noviembre":
+   at most 639 characters in all, counted as characters (an emoji with its
+   variation selector counts as two, as that document counts); an emoji at
+   the start of every line, no blank lines; only what is visible in the
+   photos or confirmed by the seller; and every listing closes with the same
+   block. The block is appended here word for word rather than written by
+   Claude, so it can never be reworded or trimmed, and Claude writes only
+   the product lines, in the room the block leaves.
+   ---------------------------------------------------------------------- */
+const MAX_AD = 639;
+const NOVEMBER_BLOCK = [
+  "🚚 Envío por Wallapop o entrega en mano (pago en efectivo)",
+  "🔄 Aceptamos iPhones y otros dispositivos electrónicos como parte de pago",
+  "💰 También compramos tu dispositivo: móviles y electrónica",
+  "📍 Zona Alicante, Elche y alrededores",
+  "📱 Tengo más iPhones y otros dispositivos disponibles en mi perfil",
+  "⭐ Más de 90 valoraciones de 5 estrellas de compradores satisfechos",
+  "🔥 Si te interesa, escríbenos cuanto antes",
+].join("\n");
+const chars = t => [...t].length;
+const ad = { edited: false, running: null, sample: null };
+
+function block() { return $("block").value.trim().split("\n").map(l => l.trim()).filter(Boolean).join("\n"); }
+function room() { return MAX_AD - chars(block()) - 1; }   // the line break joining the two parts
+function updateCount() {
+  const n = chars($("adText").value), el = $("adCount");
+  el.textContent = n ? n + " / " + MAX_AD : "";
+  el.classList.toggle("over", n > MAX_AD);
+}
+function showListing() { $("listing").hidden = !items.some(i => i.result && !i.sample); }
+function setAdStatus(t) { $("adStatus").textContent = t; }
+
+function adPrompt(nPhotos, budget, notes, shorter) {
+  return [
+    "Escribes anuncios de Wallapop para un revendedor de iPhones y otros dispositivos de segunda mano en Alicante.",
+    "Te paso " + nPhotos + " foto(s) del MISMO producto, ya enderezadas y recortadas.",
+    "",
+    "Escribe solo las LÍNEAS DEL PRODUCTO del anuncio (el bloque de envío, zona, perfil y valoraciones lo añado yo después), y un título.",
+    "",
+    "Reglas de las líneas:",
+    "1. La primera identifica el producto: modelo, capacidad, color y estado, solo si están confirmados y aportan valor. Ej.: \"📱 iPhone 13 Pro 128GB Grafito - Buen estado\".",
+    "2. Después, lo que importa al comprador: estado (marcas visibles), salud de la batería, reparaciones, fallos y accesorios (caja, cargador) cuando sean relevantes.",
+    "3. SOLO datos que se vean en las fotos o que estén en las notas del vendedor. Si algo no se ve (capacidad, batería, color dudoso), no lo inventes: omítelo y apúntalo en \"dudas\".",
+    "4. Si una foto muestra la pantalla de Salud de la batería, usa el porcentaje exacto de \"Capacidad máxima\".",
+    "5. Las notas del vendedor mandan sobre lo que tú deduzcas de las fotos.",
+    "6. En español. Un emoji al principio de cada línea (📱 🔎 🔋 🔧 ℹ️ 📦 ✅ u otro adecuado). Sin líneas en blanco.",
+    "7. Omite IMEI, números de serie u otros identificadores privados, repeticiones y detalles secundarios.",
+    "8. MÁXIMO " + budget + " caracteres en total para todas las líneas juntas, contando emojis, espacios, signos y los saltos de línea entre ellas." + (shorter ? " Tu versión anterior se pasaba: acorta frases y quita lo secundario, pero conserva los fallos y las reparaciones." : ""),
+    "",
+    "Ejemplo de líneas del producto (de otro iPhone):",
+    "📱 iPhone 13 Pro 128GB Grafito - Buen estado",
+    "🔎 Marcas de uso en bordes y esquinas (ver fotos)",
+    "🔋 Salud de batería al 86%",
+    "🔧 Tapa trasera cambiada",
+    "ℹ️ Los botones laterales están duros y son muy sensibles",
+    "📦 Se entrega con su caja",
+    "",
+    "Título: una sola línea con el modelo y los datos útiles, sin emojis, como mucho 50 caracteres. Ej.: \"iPhone 13 Pro 128GB Grafito\".",
+    "",
+    "Notas del vendedor: " + (notes ? notes : "(ninguna)"),
+    "",
+    "Responde solo con JSON, con esta forma exacta:",
+    "{\"titulo\": \"...\", \"lineas\": [\"📱 ...\", \"🔎 ...\"], \"dudas\": [\"lo que no se ve en las fotos y convendría confirmar\"]}",
+  ].join("\n");
+}
+
+async function askLines(photos, notes, shorter) {
+  const budget = room();
+  const caps = await ad.sample.limits().catch(() => null);
+  const max = caps && caps.images ? caps.images.maxCount : 0;
+  const imgs = photos.slice(0, Math.max(0, max));
+  const out = await ad.sample.json(adPrompt(imgs.length, budget, notes, shorter), { images: imgs.length ? imgs : undefined, cache: false });
+  const lines = (Array.isArray(out && out.lineas) ? out.lineas : []).map(l => String(l).trim()).filter(Boolean);
+  if (!lines.length) throw { code: "empty_completion" };
+  return { title: String(out.titulo || "").trim(), lines, doubts: (Array.isArray(out.dudas) ? out.dudas : []).map(String).filter(Boolean), budget };
+}
+
+async function writeListing() {
+  if (!ad.sample) { setAdStatus("Aquí no se puede pedir a Claude la descripción. Ábrela desde la app de Claude o claude.ai."); return; }
+  const photos = items.filter(i => i.result && !i.sample).map(i => i.result.preview);
+  if (!photos.length || ad.running) return;
+  const btn = $("writeAd"), notes = $("notes").value.trim();
+  ad.running = true; btn.disabled = true;
+  setAdStatus("Escribiendo la descripción con " + photos.length + (photos.length === 1 ? " foto…" : " fotos…"));
+  try {
+    let r = await askLines(photos, notes, false);
+    // One deliberate second pass if the lines overflow their room; never a loop.
+    if (chars(r.lines.join("\n")) > r.budget) r = await askLines(photos, notes, true);
+    $("adTitle").value = r.title;
+    $("adText").value = r.lines.join("\n") + "\n" + block();
+    ad.edited = false;
+    updateCount();
+    const over = chars($("adText").value) - MAX_AD;
+    const d = $("adDoubts");
+    d.hidden = !r.doubts.length;
+    d.textContent = r.doubts.length ? "No se ve en las fotos, compruébalo o añádelo en las notas: " + r.doubts.join("; ") + "." : "";
+    setAdStatus(over > 0 ? "Se pasa " + over + " caracteres del límite: recorta alguna línea del producto." : "Lista. Revísala antes de publicar: es lo que va a leer el comprador.");
+    btn.textContent = "Rehacer descripción";
+  } catch (e) {
+    const c = e && e.code;
+    setAdStatus(c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
+      : c === "rate_limited" ? "Has llegado al límite de uso de Claude por ahora. Inténtalo más tarde."
+      : c === "images_unavailable" ? "Esta vista no puede enviar fotos a Claude. Ábrela desde la app de Claude o claude.ai."
+      : c === "session_expired" ? "Tu sesión ha caducado: vuelve a entrar en Claude."
+      : "No ha salido la descripción. Toca el botón para intentarlo otra vez.");
+  } finally { ad.running = false; btn.disabled = false; }
+}
+
+function resetListing() {
+  $("adTitle").value = ""; $("adText").value = ""; $("notes").value = "";
+  $("adDoubts").hidden = true; setAdStatus(""); updateCount();
+  $("writeAd").textContent = "Escribir descripción"; ad.edited = false;
+}
+let newAdArmed = false;
+function newAd() {
+  if (busy) return;
+  // Two taps, so a stray one does not throw away a batch of photos.
+  if (!newAdArmed) { newAdArmed = true; $("newAd").textContent = "¿Borrar todo? Toca otra vez"; setTimeout(() => { newAdArmed = false; $("newAd").textContent = "Nuevo anuncio"; }, 4000); return; }
+  newAdArmed = false; $("newAd").textContent = "Nuevo anuncio";
+  for (const it of items) { if (it.el) it.el.remove(); if (it.result) URL.revokeObjectURL(it.result.url); if (it.beforeUrl) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
+  items = []; resetListing(); showListing(); $("zipSteps").hidden = true;
+  setBusy(false, "Elige las fotos del siguiente producto.");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+async function copyField(id, btn) {
+  const el = $(id), text = el.value;
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copiado"; }
+  catch (e) { el.focus(); el.select(); btn.textContent = "Selecciona y copia"; }
+  setTimeout(() => { btn.textContent = "Copiar"; }, 1800);
+}
+
 // Read-only view of the results, for checking the page from a test runner.
 window.__photofixResults = () => items.map(i => ({ name: i.name, error: i.error || null, report: i.result ? i.result.report : null }));
 
@@ -1358,6 +1540,17 @@ $("fill").addEventListener("input", () => { $("fillv").textContent = $("fill").v
 $("apply").addEventListener("click", applyAll);
 saveAllBtn.addEventListener("click", saveAll);
 $("zipClose").addEventListener("click", () => { $("zipSteps").hidden = true; });
+$("writeAd").addEventListener("click", writeListing);
+$("newAd").addEventListener("click", newAd);
+$("copyTitle").addEventListener("click", e => copyField("adTitle", e.currentTarget));
+$("copyText").addEventListener("click", e => copyField("adText", e.currentTarget));
+$("adText").addEventListener("input", () => { ad.edited = true; updateCount(); });
+$("adTitle").addEventListener("input", () => { ad.edited = true; });
+// The closing block is the seller's own and changes month to month; kept
+// in this browser only, as a convenience.
+try { $("block").value = localStorage.getItem("photofix-block") || NOVEMBER_BLOCK; } catch (e) { $("block").value = NOVEMBER_BLOCK; }
+$("block").addEventListener("change", () => { try { localStorage.setItem("photofix-block", $("block").value); } catch (e) {} });
+$("blockReset").addEventListener("click", () => { $("block").value = NOVEMBER_BLOCK; try { localStorage.removeItem("photofix-block"); } catch (e) {} });
 try { const s = JSON.parse(localStorage.getItem("photofix-settings") || "null"); if (s) { $("fill").value = s.fill; $("fillv").textContent = s.fill; $("ratio").value = s.ratio; $("upright").checked = s.upright; $("levels").checked = s.levels; } } catch (e) {}
 for (const id of ["fill", "ratio", "upright", "levels"]) $(id).addEventListener("change", () => {
   try { localStorage.setItem("photofix-settings", JSON.stringify({ fill: $("fill").value, ratio: $("ratio").value, upright: $("upright").checked, levels: $("levels").checked })); } catch (e) {}
@@ -1373,6 +1566,7 @@ for (const id of ["fill", "ratio", "upright", "levels"]) $(id).addEventListener(
   setBusy(false, sample.error ? "Elige tus fotos para empezar." : "Así queda una foto. Elige las tuyas.");
   if (window.claude && window.claude.use) {
     try { downloads = await window.claude.use("downloads"); } catch (e) { downloads = null; }
+    try { ad.sample = await window.claude.use("sample"); } catch (e) { ad.sample = null; }
     updateHint(); setBusy(busy);
   }
 })();
