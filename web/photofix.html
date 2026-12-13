@@ -1230,8 +1230,16 @@ function render(item) {
     const flip = document.createElement("button"); flip.type = "button"; flip.className = "flip"; flip.textContent = "Ver original";
     stage.append(after, before, tag, flip);
     if (item.sample) { const t = document.createElement("span"); t.className = "tag l sample"; t.textContent = "EJEMPLO"; stage.append(t); }
-    const show = orig => { if (orig && !before.src) before.src = beforeSrc; before.hidden = !orig; after.hidden = orig; tag.textContent = orig ? "ANTES" : "DESPUÉS"; flip.textContent = orig ? "Ver corregida" : "Ver original"; };
-    flip.addEventListener("click", () => show(after.hidden === false));
+    // Which version the card shows is also the one "Guardar" saves.
+    const show = orig => {
+      item.showOriginal = orig;
+      if (orig && !before.src) before.src = beforeSrc;
+      before.hidden = !orig; after.hidden = orig; tag.textContent = orig ? "ANTES" : "DESPUÉS";
+      flip.textContent = orig ? "Ver corregida" : "Ver original";
+      const sv = card.querySelector(".save"); if (sv) sv.textContent = orig ? "Guardar original" : "Guardar";
+    };
+    flip.addEventListener("click", () => show(!item.showOriginal));
+    card._show = show;
   }
   if (item.working) { const v = document.createElement("div"); v.className = "busy-veil"; v.textContent = "Procesando…"; stage.append(v); }
   card.append(stage);
@@ -1248,10 +1256,11 @@ function render(item) {
     const turn = document.createElement("button"); turn.type = "button"; turn.className = "ghost"; turn.textContent = "Girar ↻"; turn.setAttribute("aria-label", "Girar 90 grados a la derecha");
     turn.addEventListener("click", () => turnOne(item));
     row.append(turn);
-    if (!item.sample) { const save = document.createElement("button"); save.type = "button"; save.textContent = "Guardar"; save.addEventListener("click", () => saveOne(item)); row.append(save); }
+    if (!item.sample) { const save = document.createElement("button"); save.type = "button"; save.className = "save"; save.textContent = "Guardar"; save.addEventListener("click", () => saveOne(item)); row.append(save); }
     body.append(row);
   }
   card.append(body);
+  if (card._show && item.showOriginal) card._show(true);
   return card;
 }
 
@@ -1267,7 +1276,7 @@ async function run(item) {
       if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
       item.result = { blob: res.blob, preview: res.after || res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
       item.beforeUrl = res.before ? URL.createObjectURL(res.before) : null;
-      item.saved = false; resetSaveQueue();
+      item.saved = false; item.showOriginal = false; resetSaveQueue();
       item.error = null;
       break;
     } catch (e) {
@@ -1289,7 +1298,7 @@ async function addFiles(fileList) {
   // The example makes way for the seller's own photos.
   for (const it of items.filter(i => i.sample)) { it.el.remove(); }
   items = items.filter(i => !i.sample);
-  const fresh = files.map(f => ({ id: nextId++, name: f.name, srcUrl: URL.createObjectURL(f), manualTurn: null }));
+  const fresh = files.map(f => ({ id: nextId++, name: f.name, file: f, srcUrl: URL.createObjectURL(f), manualTurn: null }));
   items.push(...fresh);
   for (const it of fresh) cards.append(render(it));
   // Shown at once, so the notes can be typed while the photos are worked on.
@@ -1318,10 +1327,30 @@ async function applyAll() {
 }
 
 function outName(item) { return stem(item.name) + "-lista.jpg"; }
+// The original, as it came off the camera roll. Saves accept JPEG, PNG and
+// WebP, so anything else (a HEIC that reached the page as one) is written
+// out as a full-size JPEG of the same picture.
+async function originalFile(item) {
+  const f = item.file, ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[f && f.type];
+  if (f && ext) return { name: stem(item.name) + "." + ext, blob: f };
+  const img = await PF.loadImage(item.srcUrl);
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext("2d"); if (!ctx) throw new Error("sin memoria");
+  ctx.drawImage(img, 0, 0);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.95));
+  c.width = c.height = 0; img.src = "";
+  if (!blob) throw new Error("sin memoria");
+  return { name: stem(item.name) + ".jpg", blob };
+}
+async function fileToSave(item) {
+  return item.showOriginal ? originalFile(item) : { name: outName(item), blob: item.result.blob };
+}
 async function saveOne(item) {
   if (!item.result) return;
   if (!downloads) { setStatus("Mantén pulsada la foto y elige «Guardar en Fotos»."); return; }
-  try { await downloads.save({ filename: outName(item), data: item.result.blob }); markSaved(item); setStatus("Guardada: " + outName(item)); }
+  let f;
+  try { f = await fileToSave(item); } catch (e) { setStatus("No se ha podido preparar la original: el iPhone va justo de memoria."); return; }
+  try { await downloads.save({ filename: f.name, data: f.blob }); markSaved(item); setStatus("Guardada: " + f.name); }
   catch (e) { const c = e && e.code; setStatus(c === "declined" ? "No se ha guardado." : c === "rate_limited" ? "Espera un momento y vuelve a pulsar Guardar." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Mantén pulsada la foto para guardarla."); }
 }
 
@@ -1374,7 +1403,13 @@ async function saveAll() {
   let z;
   try {
     const used = new Set();
-    const entries = ready.map(i => { let n = outName(i), k = 2; while (used.has(n)) n = stem(i.name) + "-lista-" + k++ + ".jpg"; used.add(n); return { name: n, blob: i.result.blob }; });
+    const entries = [];
+    for (const i of ready) {
+      const f = await fileToSave(i);
+      let n = f.name, k = 2; const dot = n.lastIndexOf(".");
+      while (used.has(n)) n = n.slice(0, dot) + "-" + k++ + n.slice(dot);
+      used.add(n); entries.push({ name: n, blob: f.blob });
+    }
     z = await zip(entries);
   } catch (e) { setBusy(false, "No se ha podido preparar el archivo con las fotos."); return; }
   setBusy(false, "Fotos listas para guardar");
