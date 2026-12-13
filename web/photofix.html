@@ -50,7 +50,52 @@ body::before {
   content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
   z-index: 10; background: var(--bg);
 }
-.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 16px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+/* Sidebar: a drawer from the left on a phone, a fixed column from 900px. */
+.layout { display: grid; gap: 20px; align-items: start; }
+.main { display: grid; gap: 16px; min-width: 0; }
+.head-text { flex: 1; min-width: 0; }
+.sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 30; width: min(86vw, 330px);
+  background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  transform: translateX(-104%); visibility: hidden;
+}
+.sidebar.open { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: no-preference) { .sidebar { transition: transform .22s ease, visibility .22s; } }
+.scrim { position: fixed; inset: 0; z-index: 29; background: var(--shade); }
+.side-head { display: flex; align-items: center; gap: 10px; }
+.side-head h2 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 18px; }
+.side-new {
+  display: block; text-align: center; cursor: pointer; font-weight: 600; font-size: 15px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  border-radius: 11px; padding: 10px 14px; min-height: 44px; box-sizing: border-box;
+}
+.side-list { display: grid; gap: 6px; }
+.side-empty { margin: 0; font-size: 13px; color: var(--muted); }
+.side-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; flex: none;
+  background: transparent; color: var(--ink); border: 1px solid transparent; border-radius: 12px;
+  padding: 8px; min-height: 56px; font-weight: 400;
+}
+.side-item:hover { background: var(--bg); }
+.side-item[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.side-thumb { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; background: var(--bg); flex: none; display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+.side-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.side-text b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-history { margin-top: auto; border-top: 1px solid var(--line); border-radius: 0; padding-top: 12px; }
+.side-history[aria-current="true"] { border-radius: 12px; }
+@media (min-width: 900px) {
+  .layout { grid-template-columns: 280px minmax(0, 1fr); }
+  .sidebar {
+    position: sticky; top: calc(80px + env(safe-area-inset-top, 0px)); z-index: 1; width: auto; transform: none; visibility: visible;
+    max-height: calc(100vh - 190px); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; box-shadow: none;
+  }
+  .side-toggle, .side-close, .scrim { display: none !important; }
+}
 header {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
   padding-block: 14px 10px; display: flex; align-items: center; gap: 12px;
@@ -200,11 +245,29 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
         <rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4"/>
       </svg>
     </div>
-    <div>
+    <div class="head-text">
       <h1>Photofix</h1>
       <p>Pone el móvil de pie, lo endereza, lo centra y escribe el anuncio.</p>
     </div>
+    <button class="ghost small side-toggle" id="sideOpen" type="button" aria-controls="sidebar" aria-expanded="false">Anuncios</button>
   </header>
+
+  <div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Anuncios">
+    <div class="side-head">
+      <h2>Anuncios</h2>
+      <button class="ghost small side-close" id="sideClose" type="button">Cerrar</button>
+    </div>
+    <label class="side-new" for="files">+ Nuevo anuncio</label>
+    <nav class="side-list" id="sideList" aria-label="Lista de anuncios"></nav>
+    <p class="side-empty" id="sideEmpty">Todavía no hay anuncios. Elige las fotos de un producto para crear el primero.</p>
+    <button class="side-item side-history" id="sideHistory" type="button">
+      <span class="side-thumb side-thumb-icon" aria-hidden="true">✎</span>
+      <span class="side-text"><b>Descripciones guardadas</b><span class="side-sub" id="sideHistoryCount">0</span></span>
+    </button>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <main class="main">
 
   <label class="pick" id="pick">
     <input id="files" type="file" accept="image/*" multiple>
@@ -256,11 +319,14 @@ button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px;
   <section class="history" id="history" hidden aria-labelledby="historyTitle">
     <h2 id="historyTitle">Descripciones guardadas</h2>
     <p class="history-lead">Cada descripción que escribes se guarda aquí, aunque quites su anuncio.</p>
+    <p class="history-lead" id="historyEmpty">Aún no hay ninguna: aparecen en cuanto se escribe la primera descripción.</p>
     <div class="history-list" id="historyList"></div>
   </section>
   <div class="cards" id="cards" aria-live="polite"></div>
   <p class="hint" id="hint"></p>
   <p class="store-note" id="storeNote"></p>
+  </main>
+  </div>
 </div>
 
 <div class="bar">
@@ -1370,10 +1436,10 @@ function addFiles(fileList, group) {
   if (!files.length) return;
   if (sampleItem) { sampleItem.el.remove(); sampleItem = null; }   // the example makes way
   const g = group || createGroup();
+  if (!group) select(g);
   const fresh = newItems(files, g);
   g.items.push(...fresh);
   for (const it of fresh) g.cardsEl.append(render(it));
-  if (!group) g.el.scrollIntoView({ behavior: "smooth", block: "start" });
   if (!g.hasText) setGroupStatus(g, "Mientras se procesan las fotos, puedes escribir arriba lo que no se ve en ellas.");
   refreshGroups();
   enqueue(fresh, g);
@@ -1467,7 +1533,8 @@ function createGroup(saved) {
   g.notesEl.addEventListener("input", () => saveGroupSoon(g));
   g.writeBtn.addEventListener("click", () => writeListing(g));
   groups.push(g);
-  groupsEl.prepend(el);          // the newest listing sits right under the picker
+  el.hidden = true;              // shown when picked in the sidebar
+  groupsEl.append(el);
   refreshGroups();
   return g;
 }
@@ -1477,6 +1544,7 @@ function removeGroup(g, quiet) {
   for (const job of queue) if (job.group === g) job.items = [];
   g.items = []; g.el.remove();
   groups = groups.filter(x => x !== g);
+  if (view.group === g) { if (groups.length) select(groups[groups.length - 1], true); else { view.group = null; showMainFor(); } }
   refreshGroups();
   if (!quiet) setStatus(groups.length ? groupName(g) + " quitado." : "Elige las fotos de un producto para empezar.");
 }
@@ -1492,6 +1560,69 @@ function refreshGroups() {
   }
   saveAllBtn.disabled = busy || !allItems().some(i => i.result);
   saveAllBtn.textContent = "Guardar todas";
+  renderSidebar();
+}
+
+/* ---------- the sidebar: every listing, newest first ---------- */
+const view = { group: null, history: false };
+const narrow = () => !window.matchMedia("(min-width: 900px)").matches;
+function openSide(open) {
+  const sb = $("sidebar");
+  sb.classList.toggle("open", open);
+  $("scrim").hidden = !open;
+  $("sideOpen").setAttribute("aria-expanded", String(open));
+  if (open) { const cur = sb.querySelector('[aria-current="true"]') || sb.querySelector(".side-new"); cur && cur.focus({ preventScroll: true }); }
+}
+function showMainFor() {
+  for (const g of groups) g.el.hidden = view.history || g !== view.group;
+  $("history").hidden = !view.history;
+  renderSidebar();
+}
+function select(g, keepSide) {
+  view.group = g; view.history = false;
+  showMainFor();
+  if (narrow() && !keepSide) openSide(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function showHistory() {
+  view.history = true; view.group = null;
+  showMainFor();
+  if (narrow()) openSide(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function sideState(g) {
+  const n = g.items.length, done = g.items.filter(i => i.result).length;
+  if (done < n) return "procesando " + done + "/" + n;
+  if (g.running) return "escribiendo…";
+  const parts = [n + (n === 1 ? " foto" : " fotos")];
+  if (g.hasText) parts.push("descripción lista");
+  if (store.ok) parts.push(g.items.some(i => i.uploading) || g.dirty ? "guardando…" : "guardado");
+  return parts.join(" · ");
+}
+function renderSidebar() {
+  const list = $("sideList");
+  if (!list) return;
+  list.textContent = "";
+  for (const g of groups.slice().sort((a, b) => b.created - a.created)) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "side-item";
+    if (!view.history && view.group === g) b.setAttribute("aria-current", "true");
+    const first = g.items.find(i => i.result);
+    let thumb;
+    if (first) { thumb = document.createElement("img"); thumb.className = "side-thumb"; thumb.alt = ""; thumb.src = first.result.url; }
+    else { thumb = document.createElement("span"); thumb.className = "side-thumb side-thumb-icon"; thumb.textContent = "…"; }
+    const t = document.createElement("span"); t.className = "side-text";
+    const name = document.createElement("b"); name.textContent = g.titleEl.value.trim() || groupName(g);
+    const sub = document.createElement("span"); sub.className = "side-sub"; sub.textContent = (g.titleEl.value.trim() ? groupName(g) + " · " : "") + sideState(g);
+    t.append(name, sub); b.append(thumb, t);
+    b.addEventListener("click", () => select(g));
+    list.append(b);
+  }
+  $("sideEmpty").hidden = groups.length > 0;
+  const hb = $("sideHistory");
+  if (view.history) hb.setAttribute("aria-current", "true"); else hb.removeAttribute("aria-current");
+  const hn = store.history.length;
+  $("sideHistoryCount").textContent = hn ? hn + (hn === 1 ? " descripción" : " descripciones") : "ninguna todavía";
+  $("sideOpen").textContent = groups.length ? "Anuncios (" + groups.length + ")" : "Anuncios";
 }
 
 /* ---------- saving ---------- */
@@ -1843,7 +1974,8 @@ function restoreGroup(doc) {
 }
 function renderHistory() {
   const list = $("historyList"), entries = store.history.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  $("history").hidden = !entries.length;
+  $("historyEmpty").hidden = entries.length > 0;
+  renderSidebar();
   list.textContent = "";
   for (const h of entries) {
     const d = document.createElement("details"); d.className = "hist";
@@ -1880,6 +2012,7 @@ async function openStore() {
     const listings = docs.filter(d => d.kind === "anuncio").sort((a, b) => (a.created || 0) - (b.created || 0));
     store.ok = true;
     for (const doc of listings) restoreGroup(doc);
+    if (groups.length) select(groups[groups.length - 1], true);
     renderHistory();
     return listings.length > 0;
   } catch (e) {
@@ -1911,6 +2044,13 @@ $("fill").addEventListener("input", () => { $("fillv").textContent = $("fill").v
 $("apply").addEventListener("click", applyAll);
 saveAllBtn.addEventListener("click", saveAll);
 $("zipClose").addEventListener("click", () => { $("zipSteps").hidden = true; });
+$("sideOpen").addEventListener("click", () => openSide(true));
+$("sideClose").addEventListener("click", () => openSide(false));
+$("scrim").addEventListener("click", () => openSide(false));
+$("sideHistory").addEventListener("click", showHistory);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sidebar").classList.contains("open")) openSide(false); });
+// Picking photos from the sidebar starts a new listing: close the drawer.
+$("files").addEventListener("click", () => { if (narrow()) openSide(false); });
 // The closing block is the seller's own and changes month to month; kept
 // in this browser only, as a convenience.
 try { $("block").value = localStorage.getItem("photofix-block") || NOVEMBER_BLOCK; } catch (e) { $("block").value = NOVEMBER_BLOCK; }
