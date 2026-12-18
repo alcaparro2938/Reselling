@@ -1,0 +1,2198 @@
+<title>Photofix</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of photo cards under a sticky header, a fixed action bar at the bottom; two columns on wide screens. */
+:root {
+  --bg: #f3f4f2;
+  --surface: #ffffff;
+  --ink: #18201c;
+  --muted: #5f6b65;
+  --line: #dde2de;
+  --accent: #17684f;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2efe9;
+  --warn: #8a5a00;
+  --warn-soft: #fbf1dc;
+  --danger: #a3341b;
+  --shade: rgba(16, 24, 20, .62);
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121614; --surface: #1b211e; --ink: #e8ece9; --muted: #9aa6a0;
+    --line: #2c3430; --accent: #4fbf96; --accent-ink: #0c1712; --accent-soft: #1f3a2f;
+    --warn: #e7b65c; --warn-soft: #33290f; --danger: #f08b70; --shade: rgba(0, 0, 0, .66);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121614; --surface: #1b211e; --ink: #e8ece9; --muted: #9aa6a0;
+  --line: #2c3430; --accent: #4fbf96; --accent-ink: #0c1712; --accent-soft: #1f3a2f;
+  --warn: #e7b65c; --warn-soft: #33290f; --danger: #f08b70; --shade: rgba(0, 0, 0, .66);
+  color-scheme: dark;
+}
+html { -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body);
+  font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 calc(96px + env(safe-area-inset-bottom, 0px));
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--bg);
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+/* Sidebar: a drawer from the left on a phone, a fixed column from 900px. */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.head-text { flex: 1; min-width: 0; }
+.sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 30; width: min(86vw, 330px);
+  background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  transform: translateX(-104%); visibility: hidden;
+}
+.sidebar.open { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: no-preference) { .sidebar { transition: transform .22s ease, visibility .22s; } }
+.scrim { position: fixed; inset: 0; z-index: 29; background: var(--shade); }
+.side-head { display: flex; align-items: center; gap: 10px; }
+.side-head h2 { margin: 0; flex: 1; font-family: var(--font-display); font-size: 18px; }
+.side-new {
+  display: block; text-align: center; cursor: pointer; font-weight: 600; font-size: 15px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  border-radius: 11px; padding: 10px 14px; min-height: 44px; box-sizing: border-box;
+}
+.side-list { display: grid; gap: 6px; }
+.side-empty { margin: 0; font-size: 13px; color: var(--muted); }
+.side-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; flex: none;
+  background: transparent; color: var(--ink); border: 1px solid transparent; border-radius: 12px;
+  padding: 8px; min-height: 56px; font-weight: 400;
+}
+.side-item:hover { background: var(--bg); }
+.side-item[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.side-thumb { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; background: var(--bg); flex: none; display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+.side-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.side-text b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-history { margin-top: auto; border-top: 1px solid var(--line); border-radius: 0; padding-top: 12px; }
+.side-history[aria-current="true"] { border-radius: 12px; }
+@media (min-width: 900px) {
+  .layout { grid-template-columns: 280px minmax(0, 1fr); }
+  .sidebar {
+    position: sticky; top: calc(80px + env(safe-area-inset-top, 0px)); z-index: 1; width: auto; transform: none; visibility: visible;
+    max-height: calc(100vh - 190px); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; box-shadow: none;
+  }
+  .side-toggle, .side-close, .scrim { display: none !important; }
+}
+header {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
+  padding-block: 14px 10px; display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mark {
+  width: 34px; height: 34px; border-radius: 9px; background: var(--accent);
+  display: grid; place-items: center; flex: none;
+}
+.mark svg { width: 20px; height: 20px; }
+header h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 20px; letter-spacing: -.01em; }
+header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+.pick {
+  display: grid; gap: 4px; place-items: center; text-align: center; cursor: pointer;
+  border: 2px dashed var(--line); border-radius: var(--radius); background: var(--surface);
+  padding-block: 22px; padding-inline: 16px;
+}
+.pick:hover, .pick.over { border-color: var(--accent); background: var(--accent-soft); }
+.pick:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pick strong { font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.pick span { color: var(--muted); font-size: 13px; }
+.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+details.settings { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+details.settings summary {
+  cursor: pointer; list-style: none; padding: 13px 16px; font-weight: 600;
+  display: flex; justify-content: space-between; align-items: center;
+}
+details.settings summary::-webkit-details-marker { display: none; }
+details.settings summary::after { content: "Mostrar"; color: var(--muted); font-weight: 500; font-size: 13px; }
+details.settings[open] summary::after { content: "Ocultar"; }
+.grid-set { display: grid; gap: 14px; padding: 0 16px 16px; grid-template-columns: 1fr; }
+@media (min-width: 640px) { .grid-set { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.grid-set label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.grid-set select, .grid-set input[type=range] { width: 100%; }
+.grid-set select {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 10px; min-height: 42px;
+}
+.grid-set .apply { grid-column: 1 / -1; }
+.val { font-family: var(--font-data); color: var(--ink); }
+.check { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--ink) !important; }
+
+.cards { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; min-width: 0; }
+.stage { position: relative; background: var(--bg); display: grid; place-items: center; min-height: 220px; }
+.stage img { display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto; object-fit: contain; -webkit-touch-callout: default; }
+.flip {
+  position: absolute; right: 8px; bottom: 8px; flex: none; min-height: 36px; padding: 6px 12px; font-size: 13px;
+  background: var(--shade); color: #fff; border-color: transparent; border-radius: 999px;
+}
+.tag {
+  position: absolute; top: 8px; font: 600 10px/1 var(--font-body); letter-spacing: .09em;
+  background: var(--shade); color: #fff; padding: 5px 8px; border-radius: 6px; pointer-events: none;
+}
+.tag.l { left: 8px; } .tag.r { right: 8px; }
+.tag.sample { background: var(--accent); color: var(--accent-ink); }
+.busy-veil {
+  position: absolute; inset: 0; display: grid; place-items: center; background: var(--shade);
+  color: #fff; font-weight: 600; font-size: 14px;
+}
+.body { padding: 12px 14px 14px; display: grid; gap: 6px; }
+.name { font-weight: 600; font-size: 14px; word-break: break-all; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font: 500 12px/1 var(--font-data); padding: 5px 8px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--ink);
+}
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.note { font-size: 13px; color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 7px 9px; }
+.err { font-size: 13.5px; color: var(--danger); }
+.row { display: flex; gap: 8px; margin-top: 6px; }
+
+button {
+  font: inherit; font-weight: 600; font-size: 15px; padding: 10px 14px; min-height: 44px;
+  border-radius: 11px; border: 1px solid var(--accent); background: var(--accent);
+  color: var(--accent-ink); cursor: pointer; flex: 1;
+}
+button.ghost { background: transparent; color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; gap: 10px; align-items: center;
+  padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.bar .status { flex: 2; font-size: 13px; color: var(--muted); min-width: 0; }
+.bar button { flex: 1; max-width: 240px; }
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.history { display: grid; gap: 10px; border-top: 2px solid var(--line); padding-top: 14px; }
+.history h2 { margin: 0; font-family: var(--font-display); font-size: 18px; }
+.history-lead { margin: 0; font-size: 13px; color: var(--muted); }
+.history-list { display: grid; gap: 8px; }
+.hist { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.hist summary { cursor: pointer; list-style: none; padding: 11px 14px; display: flex; gap: 10px; align-items: baseline; }
+.hist summary::-webkit-details-marker { display: none; }
+.hist summary b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.hist summary span { font: 500 12px/1 var(--font-data); color: var(--muted); flex: none; }
+.hist .hist-body { padding: 0 14px 14px; display: grid; gap: 8px; }
+.hist pre { margin: 0; white-space: pre-wrap; font: 13px/1.5 var(--font-body); background: var(--bg); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; }
+.hist .row { margin-top: 0; flex-wrap: wrap; }
+.store-note { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 4px; }
+.group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 2px solid var(--accent); padding-top: 12px; }
+.group-head h2 { margin: 0; font-family: var(--font-display); font-size: 20px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.group-head .sub { display: block; font: 500 13px/1.3 var(--font-body); color: var(--muted); margin-top: 2px; }
+.group-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.group-actions label.small { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--accent); color: var(--accent); border-radius: 11px; padding: 5px 12px; min-height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.group-actions label.small input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.group-actions label.small:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.move { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; min-height: 34px; max-width: 100%; }
+.listing { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.listing-head, .field-head { display: flex; align-items: center; gap: 10px; }
+.listing-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; flex: 1; }
+.field-head label { flex: 1; margin: 0; }
+.listing label, .wide label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.listing input[type=text], .listing textarea, .wide textarea {
+  width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-sizing: border-box; resize: vertical;
+}
+.listing textarea#adText { font-size: 14px; line-height: 1.5; }
+.wide { grid-column: 1 / -1; display: grid; gap: 6px; }
+.wide textarea { font-size: 13px; }
+button.small { flex: none; min-height: 34px; padding: 5px 12px; font-size: 13px; }
+.count { font: 500 12px/1 var(--font-data); color: var(--muted); }
+.count.over { color: var(--danger); }
+.prompt-row { display: flex; gap: 8px; }
+.prompt-row input { flex: 1; min-width: 0; width: auto !important; }
+.prompt-row button { flex: none; }
+.gundo { justify-self: start; margin-top: 8px; }
+.ad-status { margin: 0; font-size: 13px; color: var(--muted); min-height: 1em; }
+.steps { background: var(--accent-soft); border-radius: var(--radius); padding: 16px; display: grid; gap: 10px; scroll-margin-top: calc(110px + env(safe-area-inset-top, 0px)); }
+.steps h2 { margin: 0; font-family: var(--font-display); font-size: 17px; }
+.steps ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
+.steps p { margin: 0; font-size: 13px; color: var(--muted); }
+.steps button { justify-self: start; flex: none; }
+.hint { font-size: 13px; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: no-preference) { .card { animation: rise .25s ease-out both; } }
+@keyframes rise { from { transform: translateY(6px); } to { transform: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent-ink)">
+        <rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4"/>
+      </svg>
+    </div>
+    <div class="head-text">
+      <h1>Photofix</h1>
+      <p>Pone el móvil de pie, lo endereza, lo centra y escribe el anuncio.</p>
+    </div>
+    <button class="ghost small side-toggle" id="sideOpen" type="button" aria-controls="sidebar" aria-expanded="false">Anuncios</button>
+  </header>
+
+  <div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Anuncios">
+    <div class="side-head">
+      <h2>Anuncios</h2>
+      <button class="ghost small side-close" id="sideClose" type="button">Cerrar</button>
+    </div>
+    <label class="side-new" for="files">+ Nuevo anuncio</label>
+    <nav class="side-list" id="sideList" aria-label="Lista de anuncios"></nav>
+    <p class="side-empty" id="sideEmpty">Todavía no hay anuncios. Elige las fotos de un producto para crear el primero.</p>
+    <button class="side-item side-history" id="sideHistory" type="button">
+      <span class="side-thumb side-thumb-icon" aria-hidden="true">✎</span>
+      <span class="side-text"><b>Descripciones guardadas</b><span class="side-sub" id="sideHistoryCount">0</span></span>
+    </button>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <main class="main">
+
+  <label class="pick" id="pick">
+    <input id="files" type="file" accept="image/*" multiple>
+    <strong>Nuevo anuncio: elegir fotos</strong>
+    <span>Las fotos de un producto. Para otro producto, vuelve a tocar aquí: cada tanda es un anuncio, y puedes elegir la siguiente mientras se procesa la anterior.</span>
+  </label>
+
+  <details class="settings" id="settings">
+    <summary>Ajustes</summary>
+    <div class="grid-set">
+      <div>
+        <label for="fill">Tamaño del producto: <span class="val" id="fillv">78</span>%</label>
+        <input id="fill" type="range" min="50" max="95" value="78">
+      </div>
+      <div>
+        <label for="ratio">Formato</label>
+        <select id="ratio">
+          <option value="auto">Automático</option>
+          <option value="0.8">4:5</option>
+          <option value="1">1:1 cuadrado</option>
+          <option value="0.75">3:4</option>
+          <option value="0.6667">2:3</option>
+        </select>
+      </div>
+      <label class="check"><input id="upright" type="checkbox" checked> Poner el móvil de pie</label>
+      <label class="check"><input id="levels" type="checkbox" checked> Retoque suave de luz</label>
+      <div class="wide">
+        <label for="block">Bloque final de todos los anuncios (envío, zona, perfil, valoraciones)</label>
+        <textarea id="block" rows="7" spellcheck="false"></textarea>
+        <button class="ghost small" id="blockReset" type="button">Volver al de noviembre</button>
+      </div>
+      <button class="ghost apply" id="apply" type="button">Aplicar a todas</button>
+    </div>
+  </details>
+
+  <section class="steps" id="zipSteps" hidden aria-labelledby="zipTitle">
+    <h2 id="zipTitle">Pasar las <span id="zipCount">0</span> fotos al carrete</h2>
+    <ol>
+      <li>En la pantalla que se abre, toca <strong>Compartir</strong> (el cuadrado con la flecha) y elige <strong>«Guardar en Archivos»</strong>.</li>
+      <li>Abre la app <strong>Archivos</strong> y toca <strong id="zipName">fotos-listas.zip</strong>: se convierte en una carpeta.</li>
+      <li>Entra en la carpeta, toca <strong>⋯</strong> → <strong>Seleccionar</strong> → <strong>Seleccionar todo</strong>.</li>
+      <li>Toca <strong>Compartir</strong> y elige <strong>«Guardar N imágenes»</strong>. Ya están en Fotos.</li>
+    </ol>
+    <p>El iPhone no deja que una página web guarde varias fotos de golpe en el carrete; este es el único camino para pasarlas todas juntas.</p>
+    <button class="ghost" type="button" id="zipClose">Entendido</button>
+  </section>
+
+  <div class="groups" id="groups"></div>
+  <section class="history" id="history" hidden aria-labelledby="historyTitle">
+    <h2 id="historyTitle">Descripciones guardadas</h2>
+    <p class="history-lead">Cada descripción que escribes se guarda aquí, aunque quites su anuncio.</p>
+    <p class="history-lead" id="historyEmpty">Aún no hay ninguna: aparecen en cuanto se escribe la primera descripción.</p>
+    <div class="history-list" id="historyList"></div>
+  </section>
+  <div class="cards" id="cards" aria-live="polite"></div>
+  <p class="hint" id="hint"></p>
+  <p class="store-note" id="storeNote"></p>
+  </main>
+  </div>
+</div>
+
+<div class="bar">
+  <div class="status" id="status">Cargando el ejemplo…</div>
+  <button id="saveAll" type="button" disabled>Guardar todas</button>
+</div>
+
+<script>
+"use strict";
+/* ======================================================================
+   Engine: a JavaScript port of the photofix pipeline.
+   Segment the product against the colour of the frame border, decide which
+   way is up (camera corner or Dynamic Island), measure the tilt, then crop
+   around the product with a single resampling of the original pixels.
+   ====================================================================== */
+const PF = (() => {
+  const WORK = 900, ORIENT = 1200, MAX_OUT = 2000;
+  const BORDER_FRAC = 0.05, THRESH_K = 3.2;
+  const RATIOS = [2/3, 3/4, 4/5, 1, 5/4, 4/3, 3/2];
+  const PHONE_ASPECT = [1.8, 2.45], CANON_W = 300, BACK_MAX_MID = 0.03;
+
+  // ---------- pixels -----------------------------------------------------
+  function drawScaled(src, sw, sh, maxSide) {
+    const k = Math.min(1, maxSide / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = context2d(c);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    release(c);
+    return { rgba, w, h, k };
+  }
+  // On an iPhone, canvas memory is capped for the whole page and a canvas
+  // keeps its memory until it is collected, which can be long after it is
+  // last used. Every canvas here is emptied as soon as it has done its job;
+  // without that a batch of 12-megapixel photos ran the page out of memory.
+  function release(c) { c.width = 0; c.height = 0; }
+  function context2d(c) {
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("el iPhone se ha quedado sin memoria para imágenes. Procesa menos fotos de cada vez");
+    return ctx;
+  }
+  function grayOf(rgba, w, h) {
+    const g = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4)
+      g[i] = Math.round(0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2]);
+    return g;
+  }
+  const refl = (i, n) => (i < 0 ? -i : i >= n ? 2 * n - 2 - i : i);
+  // Separable blur with OpenCV's fixed small Gaussian kernels.
+  function blur(src, w, h, taps) {
+    const r = (taps.length - 1) / 2, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0; for (let t = -r; t <= r; t++) s += taps[t + r] * src[y * w + refl(x + t, w)];
+      tmp[y * w + x] = s;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0; for (let t = -r; t <= r; t++) s += taps[t + r] * tmp[refl(y + t, h) * w + x];
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  const K3 = [0.25, 0.5, 0.25], K5 = [0.0625, 0.25, 0.375, 0.25, 0.0625];
+  function gaussTaps(sigma) {
+    const r = Math.max(1, Math.ceil(sigma * 3)), t = [];
+    let s = 0; for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); t.push(v); s += v; }
+    return t.map(v => v / s);
+  }
+  // CIELAB scaled as OpenCV's 8-bit Lab: L 0..255, a and b offset by 128.
+  function labOf(rgba, w, h) {
+    const n = w * h, ch = [0, 1, 2].map(c => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = rgba[i * 4 + c]; return blur(a, w, h, K5); });
+    const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
+    const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const lut = new Float32Array(256); for (let i = 0; i < 256; i++) lut[i] = lin(i);
+    const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    for (let i = 0; i < n; i++) {
+      const r = lut[Math.max(0, Math.min(255, Math.round(ch[0][i])))], g = lut[Math.max(0, Math.min(255, Math.round(ch[1][i])))], b = lut[Math.max(0, Math.min(255, Math.round(ch[2][i])))];
+      const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+      const fx = f(X), fy = f(Y), fz = f(Z);
+      L[i] = (116 * fy - 16) * 2.55; A[i] = 500 * (fx - fy) + 128; B[i] = 200 * (fy - fz) + 128;
+    }
+    return [L, A, B];
+  }
+  const median = arr => { const s = Float32Array.from(arr).sort(); return s.length ? s[s.length >> 1] : 0; };
+
+  // ---------- binary morphology (square structuring element) --------------
+  function dilate(m, w, h, r) {
+    if (r <= 0) return m.slice();
+    const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) { let last = -1e9; const row = y * w;
+      for (let x = 0; x < w; x++) { if (m[row + x]) last = x; if (x - last <= r) t[row + x] = 1; }
+      last = 1e9; for (let x = w - 1; x >= 0; x--) { if (m[row + x]) last = x; if (last - x <= r) t[row + x] = 1; } }
+    for (let x = 0; x < w; x++) { let last = -1e9;
+      for (let y = 0; y < h; y++) { if (t[y * w + x]) last = y; if (y - last <= r) o[y * w + x] = 1; }
+      last = 1e9; for (let y = h - 1; y >= 0; y--) { if (t[y * w + x]) last = y; if (last - y <= r) o[y * w + x] = 1; } }
+    return o;
+  }
+  function erode(m, w, h, r) {
+    // Outside the frame counts as foreground, as in OpenCV: the frame edge
+    // does not eat into an object touching it.
+    const inv = new Uint8Array(w * h); for (let i = 0; i < inv.length; i++) inv[i] = m[i] ? 0 : 1;
+    const d = dilate(inv, w, h, r); for (let i = 0; i < d.length; i++) d[i] = d[i] ? 0 : 1; return d;
+  }
+  function fillHoles(m, w, h) {
+    const seen = new Uint8Array(w * h), st = [];
+    const push = i => { if (!m[i] && !seen[i]) { seen[i] = 1; st.push(i); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0;
+      if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (y > 0) push(i - w); if (y < h - 1) push(i + w); }
+    const o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = seen[i] ? 0 : 1; return o;
+  }
+  // 8-connected components with area, bounds and per-row extents.
+  function components(m, w, h) {
+    const lab = new Int32Array(w * h), comps = [], st = [];
+    for (let s = 0; s < w * h; s++) {
+      if (!m[s] || lab[s]) continue;
+      const id = comps.length + 1, c = { id, area: 0, x0: w, y0: h, x1: -1, y1: -1, rows: new Map() };
+      lab[s] = id; st.push(s);
+      while (st.length) {
+        const i = st.pop(), x = i % w, y = (i / w) | 0; c.area++;
+        if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        const r = c.rows.get(y); if (!r) c.rows.set(y, [x, x]); else { if (x < r[0]) r[0] = x; if (x > r[1]) r[1] = x; }
+        for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const j = yy * w + xx; if (m[j] && !lab[j]) { lab[j] = id; st.push(j); } } }
+      }
+      comps.push(c);
+    }
+    return { lab, comps };
+  }
+
+  // ---------- geometry ----------------------------------------------------
+  function hull(pts) {
+    pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (pts.length < 3) return pts;
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    lo.pop(); up.pop(); return lo.concat(up);
+  }
+  function rowPoints(rows) { const p = []; rows.forEach((r, y) => { p.push([r[0], y]); if (r[1] !== r[0]) p.push([r[1], y]); }); return p; }
+  // Minimum-area enclosing rectangle by rotating calipers over the hull.
+  function minAreaRect(points) {
+    const hp = hull(points);
+    if (hp.length < 3) return null;
+    let best = null;
+    for (let i = 0; i < hp.length; i++) {
+      const a = hp[i], b = hp[(i + 1) % hp.length], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 1e-9) continue;
+      const ux = dx / len, uy = dy / len;
+      let mnU = Infinity, mxU = -Infinity, mnV = Infinity, mxV = -Infinity;
+      for (const p of hp) { const u = p[0] * ux + p[1] * uy, v = -p[0] * uy + p[1] * ux;
+        if (u < mnU) mnU = u; if (u > mxU) mxU = u; if (v < mnV) mnV = v; if (v > mxV) mxV = v; }
+      const area = (mxU - mnU) * (mxV - mnV);
+      if (!best || area < best.area) {
+        const cu = (mnU + mxU) / 2, cv = (mnV + mxV) / 2;
+        best = { area, cx: cu * ux - cv * uy, cy: cu * uy + cv * ux, w: mxU - mnU, h: mxV - mnV, ux, uy };
+      }
+    }
+    return best;
+  }
+  function boxPoints(r) {
+    const ax = r.ux * r.w / 2, ay = r.uy * r.w / 2, bx = -r.uy * r.h / 2, by = r.ux * r.h / 2;
+    return [[r.cx - ax - bx, r.cy - ay - by], [r.cx + ax - bx, r.cy + ay - by], [r.cx + ax + bx, r.cy + ay + by], [r.cx - ax + bx, r.cy - ay + by]];
+  }
+  // Tilt of a rectangle folded into (-45, 45]: positive means the content
+  // has to turn anticlockwise to stand straight.
+  function foldDeg(rad) { let d = (rad * 180 / Math.PI) % 90; if (d < 0) d += 90; if (d > 45) d -= 90; return d; }
+  const dev90 = (a, b) => Math.abs((((a - b + 45) % 90) + 90) % 90 - 45);
+  function circMean90(angles, weights) {
+    let re = 0, im = 0;
+    angles.forEach((a, i) => { re += weights[i] * Math.cos(a * 4 * Math.PI / 180); im += weights[i] * Math.sin(a * 4 * Math.PI / 180); });
+    return Math.hypot(re, im) < 1e-9 ? 0 : Math.atan2(im, re) * 180 / Math.PI / 4;
+  }
+
+  // ---------- edges (Canny, as OpenCV computes it) -------------------------
+  function canny(g, w, h, lo, hi) {
+    const n = w * h, gx = new Int32Array(n), gy = new Int32Array(n), mag = new Int32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const xm = refl(x - 1, w), xp = refl(x + 1, w), ym = refl(y - 1, h), yp = refl(y + 1, h);
+      const a = g[ym * w + xm], b = g[ym * w + x], c = g[ym * w + xp], d = g[y * w + xm], f = g[y * w + xp], p = g[yp * w + xm], q = g[yp * w + x], r = g[yp * w + xp];
+      const dx = (c + 2 * f + r) - (a + 2 * d + p), dy = (p + 2 * q + r) - (a + 2 * b + c), i = y * w + x;
+      gx[i] = dx; gy[i] = dy; mag[i] = Math.abs(dx) + Math.abs(dy);
+    }
+    const out = new Uint8Array(n), strong = [], TG22 = 0.4142135623730951;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, m = mag[i]; if (m <= lo) continue;
+      const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]);
+      let n1, n2;
+      if (ay <= ax * TG22) { n1 = mag[i - 1]; n2 = mag[i + 1]; }
+      else if (ay >= ax / TG22) { n1 = mag[i - w]; n2 = mag[i + w]; }
+      else { const s = (gx[i] ^ gy[i]) < 0 ? -1 : 1; n1 = mag[i - w - s]; n2 = mag[i + w + s]; }
+      if (m > n1 && m >= n2) { out[i] = 1; if (m > hi) { out[i] = 2; strong.push(i); } }
+    }
+    while (strong.length) { const i = strong.pop();
+      for (const d of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) { const j = i + d; if (out[j] === 1) { out[j] = 2; strong.push(j); } } }
+    for (let i = 0; i < n; i++) out[i] = out[i] === 2 ? 1 : 0;
+    return out;
+  }
+  const blurU8 = (g, w, h, taps) => { const f = blur(g, w, h, taps), o = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.round(f[i]); return o; };
+
+  // ---------- segmentation ------------------------------------------------
+  function borderIdx(w, h, frac) {
+    const by = Math.max(2, Math.round(h * frac)), bx = Math.max(2, Math.round(w * frac)), idx = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y < by || y >= h - by || x < bx || x >= w - bx) idx.push(y * w + x);
+    return idx;
+  }
+  // Which border pixels are the surface. Normally all of them. But a box
+  // that nearly fills the photo covers most of the border too, and then the
+  // box would be taken for the table and the strip of table for the product.
+  // When the border holds two clearly different colours, the surface is the
+  // one that is not in the middle of the photo.
+  function surfaceSamples(lab, w, h, bidx) {
+    const step = Math.max(1, Math.floor(bidx.length / 4000)), pts = [];
+    for (let t = 0; t < bidx.length; t += step) pts.push(bidx[t]);
+    const at = (i, c) => lab[c][i];
+    let c0 = [0, 1, 2].map(c => at(pts[0], c)), c1 = c0.slice(), far = 0;
+    for (const i of pts) { const d = (at(i, 0) - c0[0]) ** 2 + (at(i, 1) - c0[1]) ** 2 + (at(i, 2) - c0[2]) ** 2; if (d > far) { far = d; c1 = [0, 1, 2].map(c => at(i, c)); } }
+    let assign = [];
+    for (let it = 0; it < 8; it++) {
+      const sum = [[0, 0, 0, 0], [0, 0, 0, 0]];
+      assign = pts.map(i => { const d0 = [0, 1, 2].reduce((a, c) => a + (at(i, c) - c0[c]) ** 2, 0), d1 = [0, 1, 2].reduce((a, c) => a + (at(i, c) - c1[c]) ** 2, 0), k = d1 < d0 ? 1 : 0;
+        for (let c = 0; c < 3; c++) sum[k][c] += at(i, c); sum[k][3]++; return k; });
+      if (!sum[0][3] || !sum[1][3]) return bidx;
+      c0 = sum[0].slice(0, 3).map(v => v / sum[0][3]); c1 = sum[1].slice(0, 3).map(v => v / sum[1][3]);
+    }
+    // Light and dark grain of one wood can be this far apart in lightness
+    // alone; a box against a table is much further.
+    const sep = Math.sqrt([0, 1, 2].reduce((a, c) => a + (c0[c] - c1[c]) ** 2, 0));
+    if (sep < 60) return bidx;
+    let n0 = 0, n1 = 0;
+    for (let y = Math.floor(h * 0.3); y < h * 0.7; y += 3) for (let x = Math.floor(w * 0.3); x < w * 0.7; x += 3) {
+      const i = y * w + x, d0 = [0, 1, 2].reduce((a, c) => a + (at(i, c) - c0[c]) ** 2, 0), d1 = [0, 1, 2].reduce((a, c) => a + (at(i, c) - c1[c]) ** 2, 0);
+      if (d1 < d0) n1++; else n0++;
+    }
+    const keep = n0 <= n1 ? 0 : 1;
+    // ...and the other colour has to fill the middle of the photo, as a
+    // product that nearly fills the frame does.
+    const centreShare = (keep === 0 ? n0 : n1) / Math.max(1, n0 + n1);
+    if (centreShare > 0.25) return bidx;
+    // Even as a minority, the other colour spreads the surface model so wide
+    // that a white box against dark wood passes for wood: so the surface is
+    // learnt from its own colour whenever the two can be told apart.
+    // A table frames the product on every side; a sleeve or the floor comes
+    // in from one. Only a colour found along at least three sides of the
+    // photo is taken for the surface.
+    const by = Math.max(2, Math.round(h * BORDER_FRAC)), bx = Math.max(2, Math.round(w * BORDER_FRAC));
+    const sides = [[0, 0], [0, 0], [0, 0], [0, 0]];
+    pts.forEach((i, j) => { const x = i % w, y = (i / w) | 0, mine = assign[j] === keep ? 1 : 0;
+      if (y < by) { sides[0][0] += mine; sides[0][1]++; } if (y >= h - by) { sides[1][0] += mine; sides[1][1]++; }
+      if (x < bx) { sides[2][0] += mine; sides[2][1]++; } if (x >= w - bx) { sides[3][0] += mine; sides[3][1]++; } });
+    if (sides.filter(([a, n]) => n && a / n >= 0.08).length < 3) return bidx;
+    return pts.filter((_, j) => assign[j] === keep);
+  }
+
+  function smoothAreas(L, w, h, bidx) {
+    const n = w * h, ii = new Float64Array((w + 1) * (h + 1)), i2 = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const v = L[y * w + x]; a += v; b += v * v;
+      ii[(y + 1) * (w + 1) + x + 1] = ii[y * (w + 1) + x + 1] + a; i2[(y + 1) * (w + 1) + x + 1] = i2[y * (w + 1) + x + 1] + b; } }
+    const R = 4, sd = new Float32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ax = Math.max(0, x - R), ay = Math.max(0, y - R), bx = Math.min(w, x + R + 1), by = Math.min(h, y + R + 1), c = (bx - ax) * (by - ay);
+      const s1 = ii[by * (w + 1) + bx] - ii[ay * (w + 1) + bx] - ii[by * (w + 1) + ax] + ii[ay * (w + 1) + ax];
+      const s2 = i2[by * (w + 1) + bx] - i2[ay * (w + 1) + bx] - i2[by * (w + 1) + ax] + i2[ay * (w + 1) + ax];
+      sd[y * w + x] = Math.sqrt(Math.max(0, s2 / c - (s1 / c) ** 2));
+    }
+    const bs = bidx.map(i => sd[i]).sort((a, b) => a - b), cut = 0.5 * bs[Math.floor(bs.length * 0.1)];
+    let m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = sd[i] < cut ? 1 : 0;
+    m = dilate(erode(m, w, h, 3), w, h, 3);
+    // Only sizeable smooth areas: a smooth patch of grain is small.
+    const { lab, comps } = components(m, w, h), big = new Set(comps.filter(c => c.area >= n * 0.004).map(c => c.id));
+    for (let i = 0; i < n; i++) m[i] = big.has(lab[i]) ? 1 : 0;
+    return m;
+  }
+
+  function segment(work) {
+    const { rgba, w, h } = work, n = w * h;
+    const lab = labOf(rgba, w, h), bidx = borderIdx(w, h, BORDER_FRAC);
+    const med = [], sig = [];
+    const surf = surfaceSamples(lab, w, h, bidx);
+    for (const ch of lab) { const s = surf.map(i => ch[i]), m = median(s); med.push(m); sig.push(Math.max(1.5, 1.4826 * median(s.map(v => Math.abs(v - m))))); }
+    const wts = [0.6, 1, 1];
+    let raw = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      let d = 0; for (let c = 0; c < 3; c++) { const z = (lab[c][i] - med[c]) / sig[c] * wts[c]; d += z * z; }
+      raw[i] = Math.sqrt(d) > THRESH_K ? 1 : 0;
+    }
+    // Colour alone fails on grey wood with a black phone and a white box:
+    // all three are neutral, and the grain spreads the lightness the table
+    // is allowed so wide that both pass for wood. But wood has grain and a
+    // phone or a box is smooth. Large areas much smoother than the table's
+    // own border count as product too.
+    const smooth = smoothAreas(lab[0], w, h, bidx);
+    for (let i = 0; i < n; i++) if (smooth[i]) raw[i] = 1;
+    const k = Math.max(3, Math.round(Math.min(w, h) * 0.012) | 1), r = (k - 1) >> 1;
+    raw = erode(erode(dilate(dilate(raw, w, h, r), w, h, r), w, h, r), w, h, r);
+    raw = dilate(erode(raw, w, h, r), w, h, r);
+    const notSurface = raw;
+    const mask = fillHoles(raw, w, h);
+    let cov = 0; for (let i = 0; i < n; i++) cov += mask[i]; cov /= n;
+    const bg = borderColour(rgba, bidx);
+    if (cov < 0.004) return { ok: false, why: "no se distingue ningún objeto del fondo", bg };
+    if (cov > 0.9) return { ok: false, why: "el fondo no es lo bastante uniforme para separar el producto", bg };
+
+    const { lab: labels, comps } = components(mask, w, h);
+    const margin = Math.max(2, Math.round(Math.min(w, h) * 0.005));
+    comps.forEach(c => { c.touches = c.x0 <= margin || c.y0 <= margin || c.x1 >= w - 1 - margin || c.y1 >= h - 1 - margin; });
+    comps.sort((a, b) => b.area - a.area);
+    let sig2 = comps.filter(c => c.area >= n * 0.0015); if (!sig2.length) sig2 = comps.slice(0, 1);
+    const main = sig2[0], kept = [main];
+    for (const c of sig2.slice(1)) if (c.area >= main.area * 0.04 && !c.touches) kept.push(c);
+    // A large piece pressed against the product is part of it even where it
+    // reaches the frame edge: the tray of a box lying against its lid, with
+    // the phone in it. A charger or a sleeve coming in from the edge is
+    // either small or separated from the product by table.
+    {
+      const gap = Math.max(3, Math.round(Math.min(w, h) * 0.02)), keptIds = new Set(kept.map(c => c.id));
+      const km = new Uint8Array(n); for (let i = 0; i < n; i++) if (keptIds.has(labels[i])) km[i] = 1;
+      const near = dilate(km, w, h, gap);
+      for (const c of sig2) {
+        if (keptIds.has(c.id) || !c.touches || c.area < main.area * 0.1) continue;
+        let hit = false;
+        c.rows.forEach((r, y) => { if (hit) return; for (let x = r[0]; x <= r[1]; x++) if (labels[y * w + x] === c.id && near[y * w + x]) { hit = true; break; } });
+        if (hit) { kept.push(c); keptIds.add(c.id); }
+      }
+    }
+    const keep = new Uint8Array(n), ids = new Set(kept.map(c => c.id));
+    let kc = 0; for (let i = 0; i < n; i++) if (ids.has(labels[i])) { keep[i] = 1; kc++; }
+    const coverage = kc / n;
+    if (coverage < 0.004 || coverage > 0.85) return { ok: false, why: "la zona del producto no es creíble", bg };
+    for (const c of kept) { c.rect = minAreaRect(rowPoints(c.rows)); c.rectangularity = c.rect ? c.area / Math.max(c.rect.w * c.rect.h, 1) : 0; }
+    return { ok: true, mask: keep, kept, dropped: comps.length - kept.length, w, h, bg, notSurface };
+  }
+  function borderColour(rgba, idx) {
+    const r = [], g = [], b = []; for (let t = 0; t < idx.length; t += 7) { const j = idx[t] * 4; r.push(rgba[j]); g.push(rgba[j + 1]); b.push(rgba[j + 2]); }
+    return [median(r), median(g), median(b)];
+  }
+
+  // ---------- what the frame may show -------------------------------------
+  // The listing photo should show the table, the product and, if it is held,
+  // the hand -- nothing else. Anything that is neither table nor skin and
+  // comes in from the edge of the photo (a sleeve, the floor, a box corner, a
+  // charger) is something the frame must leave out, even if that means
+  // cutting through the wrist.
+  // Skin by its hue in CIELAB. Measured on the seller's photos: skin, lit or
+  // in shadow, sits between 41 and 55 degrees; the wooden tables sit around
+  // 80-87, more yellow. A rule in RGB or YCrCb let dark wood grain through.
+  function skinMask(rgba, w, h) {
+    const [L, A, B] = labOf(rgba, w, h), m = new Uint8Array(w * h);
+    for (let i = 0; i < m.length; i++) {
+      const a = A[i] - 128, b = B[i] - 128, c = Math.hypot(a, b), hue = Math.atan2(b, a) * 180 / Math.PI;
+      m[i] = L[i] >= 15 && c >= 12 && hue >= 28 && hue <= 64 ? 1 : 0;
+    }
+    return dilate(erode(erode(dilate(m, w, h, 2), w, h, 2), w, h, 1), w, h, 1);
+  }
+  function framingMasks(work, seg) {
+    const { w, h } = work, n = w * h, margin = Math.max(2, Math.round(Math.min(w, h) * 0.005));
+    const touches = c => c.x0 <= margin || c.y0 <= margin || c.x1 >= w - 1 - margin || c.y1 >= h - 1 - margin;
+    // Skin, made solid: shadows across a palm do not pass a colour test, and
+    // without filling them the product would stay joined to the sleeve.
+    const raw = skinMask(work.rgba, w, h);
+    for (let i = 0; i < n; i++) raw[i] = raw[i] && seg.notSurface[i] ? 1 : 0;
+    const skin = fillHoles(erode(dilate(raw, w, h, 4), w, h, 4), w, h);
+    const sk = components(skin, w, h), bigSkin = sk.comps.filter(c => c.area >= n * 0.03);
+    const bigIds = new Set(bigSkin.map(c => c.id)), handZone = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (bigIds.has(sk.lab[i])) handZone[i] = 1;
+    const near = dilate(handZone, w, h, 6);
+
+    const split = zone => {
+      const other = new Uint8Array(n); for (let i = 0; i < n; i++) other[i] = seg.notSurface[i] && !zone[i] ? 1 : 0;
+      const r = components(other, w, h); r.comps.sort((a, b) => b.area - a.area); return r;
+    };
+    // A hand only counts as one when it holds the product: skin touching
+    // something that lies wholly inside the photo. A patch of pale wood far
+    // from the phone is not a hand.
+    let hand = false, core = null, lab, comps;
+    if (bigSkin.length) {
+      ({ lab, comps } = split(dilate(handZone, w, h, 2)));
+      const held = comps.filter(c => !touches(c) && c.area >= n * 0.002 && touchesZone(c, lab, near, w));
+      if (held.length) { hand = true; const big = held[0]; core = held.filter(c => c.area >= big.area * 0.04); }
+    }
+    if (!hand) ({ lab, comps } = split(new Uint8Array(n)));
+
+    const bad = new Set();
+    if (hand) { for (const c of comps) if (touches(c) && c.area >= n * 0.0015) bad.add(c.id); }
+    else {
+      // The product itself may run off the edge (a close-up); what is left
+      // out is whatever reaches the edge away from it.
+      for (const c of comps) {
+        if (!touches(c) || c.area < n * 0.0015) continue;
+        let onProduct = 0; c.rows.forEach((r, y) => { for (let x = r[0]; x <= r[1]; x += 3) if (seg.mask[y * w + x] && lab[y * w + x] === c.id) onProduct++; });
+        if (onProduct < c.area / 6) bad.add(c.id);
+      }
+    }
+    const forbidden = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (bad.has(lab[i]) && !(hand ? handZone[i] : seg.mask[i])) forbidden[i] = 1;
+    if (core) for (const c of core) { c.rect = minAreaRect(rowPoints(c.rows)); c.rectangularity = c.rect ? c.area / Math.max(c.rect.w * c.rect.h, 1) : 0; }
+    let coreMask = null;
+    if (core) { coreMask = new Uint8Array(n); const ids = new Set(core.map(c => c.id)); for (let i = 0; i < n; i++) if (ids.has(lab[i])) coreMask[i] = 1; }
+    // Where the arm leaves the photo: the hand, plus the sleeve that joins it
+    // at the frame edge. Measured as how much of each edge it covers.
+    let armSides = null;
+    if (hand) {
+      const arm = handZone.slice();
+      for (const c of comps) if (touches(c) && touchesZone(c, lab, near, w)) c.rows.forEach((r, y) => { for (let x = r[0]; x <= r[1]; x++) if (lab[y * w + x] === c.id) arm[y * w + x] = 1; });
+      const band = margin + 3, cnt = { top: 0, right: 0, bottom: 0, left: 0 };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!arm[y * w + x]) continue;
+        if (y < band) cnt.top++; if (y >= h - band) cnt.bottom++;
+        if (x < band) cnt.left++; if (x >= w - band) cnt.right++;
+      }
+      armSides = { top: cnt.top / (w * band), bottom: cnt.bottom / (w * band), left: cnt.left / (h * band), right: cnt.right / (h * band) };
+    }
+    return { hand, core, coreMask, forbidden: dilate(forbidden, w, h, 2), armSides };
+  }
+  function touchesZone(c, lab, zone, w) {
+    let hit = false;
+    c.rows.forEach((r, y) => { if (hit) return; for (let x = r[0]; x <= r[1]; x++) { const i = y * w + x; if (lab[i] === c.id && zone[i]) { hit = true; break; } } });
+    return hit;
+  }
+
+  // ---------- straightening ----------------------------------------------
+  function angleFromComponents(kept) {
+    const rects = kept.filter(c => c.rect && c.rectangularity >= 0.85);
+    if (!rects.length) return [0, 0];
+    const ang = rects.map(c => foldDeg(Math.atan2(c.rect.uy, c.rect.ux)));
+    const wt = rects.map(c => Math.sqrt(c.area) * c.rectangularity ** 2);
+    let best = 0, bestCost = Infinity;
+    ang.forEach((a, i) => { const cost = ang.reduce((s, b, j) => s + wt[j] * dev90(b, a), 0); if (cost < bestCost) { bestCost = cost; best = i; } });
+    const inl = ang.map(a => dev90(a, ang[best]) <= 1.2);
+    const ia = ang.filter((_, i) => inl[i]), iw = wt.filter((_, i) => inl[i]);
+    const angle = circMean90(ia, iw), total = wt.reduce((a, b) => a + b, 0), inW = iw.reduce((a, b) => a + b, 0);
+    const dis = ia.reduce((s, a, i) => s + iw[i] * dev90(a, angle), 0) / inW;
+    let conf = (inW / total) * Math.max(0, Math.min(1, 1 - dis / 3));
+    if (rects.length === 1) conf = Math.min(1, rects[0].rectangularity / 0.95) * 0.9;
+    return [angle, conf];
+  }
+  function angleFromEdges(work, mask) {
+    const { w, h } = work, k = Math.max(3, Math.round(Math.min(w, h) * 0.02) | 1), r = (k - 1) >> 1;
+    const dl = dilate(mask, w, h, r), er = erode(mask, w, h, r);
+    const g = blur(grayOf(work.rgba, w, h), w, h, gaussTaps(Math.max(1.2, Math.min(w, h) / 300)));
+    const sel = [], mags = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x; if (!dl[i] || er[i]) continue;
+      const gx = 3 * (g[i - w + 1] - g[i - w - 1]) + 10 * (g[i + 1] - g[i - 1]) + 3 * (g[i + w + 1] - g[i + w - 1]);
+      const gy = 3 * (g[i + w - 1] - g[i - w - 1]) + 10 * (g[i + w] - g[i - w]) + 3 * (g[i + w + 1] - g[i - w + 1]);
+      sel.push([gx, gy]); mags.push(gx * gx + gy * gy);
+    }
+    if (!sel.length) return [0, 0];
+    const cut = Math.max(Float64Array.from(mags).sort()[Math.floor(mags.length * 0.9)], 1e-6);
+    let re = 0, im = 0, tot = 0, cnt = 0;
+    sel.forEach(([gx, gy], i) => { const m = mags[i]; if (m < cut) return; const phi = Math.atan2(gy, gx); re += m * Math.cos(4 * phi); im += m * Math.sin(4 * phi); tot += m; cnt++; });
+    if (cnt < 32 || tot <= 0) return [0, 0];
+    let a = (Math.atan2(im, re) * 180 / Math.PI / 4) % 90; if (a < 0) a += 90; if (a > 45) a -= 90;
+    return [a, Math.min(1, Math.hypot(re, im) / tot)];
+  }
+  function estimateAngle(work, seg) {
+    const [ac, cc] = angleFromComponents(seg.kept), [ae, ce] = angleFromEdges(work, seg.mask);
+    let a;
+    if (cc <= 0 && ce <= 0) return 0;
+    if (cc > 0 && ce > 0) a = dev90(ac, ae) <= 2.5 ? circMean90([ac, ae], [2 * cc * cc, ce * ce]) : (cc >= ce ? ac : ae);
+    else a = cc > 0 ? ac : ae;
+    if (Math.abs(a) > 25 || Math.abs(a) < 0.15) return 0;
+    return a;
+  }
+
+  // ---------- which way is up --------------------------------------------
+  function regionsWithHoles(m, w, h, minArea) {
+    // Closed areas inside the product, the way contour finding sees them:
+    // each region with its holes filled, and each hole on its own (a phone
+    // lying in a box tray is a hole in the tray).
+    const { lab, comps } = components(m, w, h), out = [];
+    for (const c of comps) {
+      const bw = c.x1 - c.x0 + 3, bh = c.y1 - c.y0 + 3;
+      if (bw * bh < minArea) continue;
+      const loc = (x, y) => (y - c.y0 + 1) * bw + (x - c.x0 + 1);
+      const isC = (x, y) => x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x] === c.id;
+      const seen = new Uint8Array(bw * bh), st = [0]; seen[0] = 1;
+      while (st.length) { const i = st.pop(), lx = i % bw, ly = (i / bw) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = lx + dx, ny = ly + dy;
+          if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue; const j = ny * bw + nx; if (seen[j]) continue;
+          if (isC(nx + c.x0 - 1, ny + c.y0 - 1)) continue; seen[j] = 1; st.push(j); } }
+      let holeArea = 0; const pocket = new Int32Array(bw * bh), pockets = [];
+      for (let ly = 1; ly < bh - 1; ly++) for (let lx = 1; lx < bw - 1; lx++) {
+        const j = ly * bw + lx; if (seen[j] || pocket[j] || isC(lx + c.x0 - 1, ly + c.y0 - 1)) continue;
+        const p = { area: 0, rows: new Map() }, s2 = [j]; pocket[j] = pockets.length + 1;
+        while (s2.length) { const i = s2.pop(), px = i % bw, py = (i / bw) | 0; p.area++;
+          const gy = py + c.y0 - 1, gx = px + c.x0 - 1, r = p.rows.get(gy); if (!r) p.rows.set(gy, [gx, gx]); else { if (gx < r[0]) r[0] = gx; if (gx > r[1]) r[1] = gx; }
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = px + dx, ny = py + dy, k = ny * bw + nx;
+            if (seen[k] || pocket[k] || isC(nx + c.x0 - 1, ny + c.y0 - 1)) continue; pocket[k] = pockets.length + 1; s2.push(k); } }
+        pockets.push(p); holeArea += p.area;
+      }
+      out.push({ area: c.area + holeArea, rows: c.rows });
+      for (const p of pockets) if (p.area >= minArea) out.push(p);
+    }
+    return out;
+  }
+  function canonical(g, w, h, rect, end) {
+    const pts = boxPoints(rect), edges = [0, 1, 2, 3].map(i => [pts[i], pts[(i + 1) % 4]]);
+    const lens = edges.map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]));
+    const shorts = [0, 1, 2, 3].sort((a, b) => lens[a] - lens[b]).slice(0, 2).sort((a, b) => a - b);
+    let [p, q] = edges[shorts[end]];
+    const v1 = [q[0] - p[0], q[1] - p[1]], v2 = [rect.cx - p[0], rect.cy - p[1]];
+    if (v1[0] * v2[1] - v1[1] * v2[0] < 0) [p, q] = [q, p];
+    const rest = pts.filter(x => x !== p && x !== q);
+    const bl = rest.sort((a, b) => Math.hypot(a[0] - p[0], a[1] - p[1]) - Math.hypot(b[0] - p[0], b[1] - p[1]))[0];
+    const aspect = Math.max(rect.w, rect.h) / Math.max(Math.min(rect.w, rect.h), 1e-6);
+    const W = CANON_W, H = Math.round(W * aspect), out = new Uint8Array(W * H);
+    const ux = (q[0] - p[0]) / W, uy = (q[1] - p[1]) / W, vx = (bl[0] - p[0]) / H, vy = (bl[1] - p[1]) / H;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let sx = p[0] + (x + 0.5) * ux + (y + 0.5) * vx - 0.5, sy = p[1] + (x + 0.5) * uy + (y + 0.5) * vy - 0.5;
+      sx = Math.max(0, Math.min(w - 1, sx)); sy = Math.max(0, Math.min(h - 1, sy));
+      const x0 = Math.floor(sx), y0 = Math.floor(sy), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), fx = sx - x0, fy = sy - y0;
+      out[y * W + x] = Math.round(g[y0 * w + x0] * (1 - fx) * (1 - fy) + g[y0 * w + x1] * fx * (1 - fy) + g[y1 * w + x0] * (1 - fx) * fy + g[y1 * w + x1] * fx * fy);
+    }
+    return { patch: out, W, H, dir: [(p[0] + q[0]) / 2 - rect.cx, (p[1] + q[1]) / 2 - rect.cy] };
+  }
+  function cornerEdges(v) {
+    const { patch, W, H } = v, e = canny(blurU8(patch, W, H, K3), W, H, 30, 90);
+    const dens = (y0, y1, x0, x1) => { let s = 0, n = 0; for (let y = Math.floor(y0 * H); y < Math.floor(y1 * H); y++) for (let x = Math.floor(x0 * W); x < Math.floor(x1 * W); x++) { s += e[y * W + x]; n++; } return n ? s / n : 0; };
+    return [dens(0.03, 0.25, 0.05, 0.55), dens(0.35, 0.65, 0.10, 0.90)];
+  }
+  function hasIsland(v) {
+    const { patch, W, H } = v, y1 = Math.floor(0.14 * H), x0 = Math.floor(0.10 * W), x1 = Math.floor(0.90 * W), rw = x1 - x0, rh = y1;
+    if (rw <= 0 || rh <= 0) return false;
+    const reg = new Uint8Array(rw * rh); for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) reg[y * rw + x] = patch[y * W + x + x0];
+    for (const t of [10, 16, 24, 34, 46, 60]) {
+      const dark = new Uint8Array(rw * rh); for (let i = 0; i < dark.length; i++) dark[i] = reg[i] < t ? 1 : 0;
+      const { lab, comps } = components(dark, rw, rh);
+      for (const c of comps) {
+        const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+        if (c.x0 <= 1 || c.y0 <= 1 || c.x0 + bw >= rw - 1) continue;
+        const cx = (c.x0 + x0 + bw / 2) / W;
+        if (cx < 0.30 || cx > 0.70) continue;
+        if (bw / W < 0.16 || bw / W > 0.50 || bh / bw < 0.15 || bh / bw > 0.55) continue;
+        if (c.area / (bw * bh) < 0.65) continue;
+        const blob = new Uint8Array(rw * rh); for (let i = 0; i < blob.length; i++) blob[i] = lab[i] === c.id ? 1 : 0;
+        const ring = dilate(blob, rw, rh, 4);
+        let rs = 0, rn = 0, bs = 0, bn = 0;
+        for (let i = 0; i < blob.length; i++) { if (blob[i]) { bs += reg[i]; bn++; } else if (ring[i]) { rs += reg[i]; rn++; } }
+        if (!rn) continue;
+        if (rs / rn - bs / bn < 15) continue;
+        return true;
+      }
+    }
+    return false;
+  }
+  // Camera lenses: round areas closed by their rims, in the top part of the
+  // patch, sized like lenses relative to the phone's width.
+  function lensCount(v) {
+    const { patch, W, H } = v, y1 = Math.min(H, Math.floor(Math.max(0.42 * H, 0.9 * W)));
+    const e = dilate(canny(blurU8(patch, W, H, K3), W, H, 30, 90), W, H, 1);
+    const open = new Uint8Array(W * y1); for (let i = 0; i < open.length; i++) open[i] = e[i] ? 0 : 1;
+    const { comps } = components(open, W, y1);
+    let n = 0;
+    for (const c of comps) {
+      const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+      if (c.x0 <= 1 || c.y0 <= 1 || c.x1 >= W - 2 || c.y1 >= y1 - 2) continue;
+      const d = (bw + bh) / 2;
+      if (d < 0.12 * W || d > 0.36 * W || bw / bh < 0.75 || bw / bh > 1.33) continue;
+      if (c.area / (Math.PI * d * d / 4) < 0.72) continue;
+      n++;
+    }
+    return n;
+  }
+  function turnsFor(d) {
+    let best = 0, bestUp = -Infinity, x = d[0], y = d[1];
+    for (let k = 0; k < 4; k++) { if (-y > bestUp) { bestUp = -y; best = k; } [x, y] = [y, -x]; }
+    return best;
+  }
+  // Quarter turns anticlockwise that bring the phone's top up, or null.
+  function detectTurn(img, iw, ih, seg) {
+    const o = drawScaled(img, iw, ih, ORIENT), w = o.w, h = o.h, g = grayOf(o.rgba, w, h);
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = seg.mask[Math.min(seg.h - 1, Math.floor(y * seg.h / h)) * seg.w + Math.min(seg.w - 1, Math.floor(x * seg.w / w))];
+    const { comps } = components(m, w, h); if (!comps.length) return { turns: 0, why: "sin producto" };
+    const mainC = comps.sort((a, b) => b.area - a.area)[0];
+    const mainRect = minAreaRect(rowPoints(mainC.rows)); if (!mainRect) return { turns: 0, why: "sin contorno" };
+    const mainArea = mainC.area, mainFill = mainArea / Math.max(mainRect.w * mainRect.h, 1);
+
+    const edges = dilate(canny(blurU8(g, w, h, K5), w, h, 40, 120), w, h, 1);
+    const regions = new Uint8Array(w * h); for (let i = 0; i < regions.length; i++) regions[i] = m[i] && !edges[i] ? 1 : 0;
+    const cands = [{ area: mainArea, rows: mainC.rows }, ...regionsWithHoles(regions, w, h, 0.08 * mainArea)]
+      .filter(c => c.area >= 0.08 * mainArea)
+      .map(c => { const r = minAreaRect(rowPoints(c.rows)); if (!r || Math.min(r.w, r.h) < 12) return null;
+        return { area: c.area, aspect: Math.max(r.w, r.h) / Math.min(r.w, r.h), fill: c.area / (r.w * r.h), rect: r }; })
+      .filter(Boolean);
+    const phones = cands.filter(c => c.aspect >= PHONE_ASPECT[0] && c.aspect <= PHONE_ASPECT[1] && c.fill >= 0.8);
+    // Every phone-shaped outline is tried, biggest first, until one shows a
+    // camera or an island: a box lid has a phone's proportions too, and the
+    // phone lying in its tray can come out with a ragged outline.
+    const judge = (rect, whole) => {
+      const views = [0, 1].map(e => canonical(g, w, h, rect, e));
+      if (whole) {
+        const isl = views.map(hasIsland);
+        if (isl[0] !== isl[1]) return { turns: turnsFor(views[isl[0] ? 0 : 1].dir), why: "island" };
+      }
+      // Lenses are the strongest sign there is: two or more round, rimmed
+      // areas at one end and none at the other. This is what turns a close-up
+      // of the camera, where only part of the phone is in the photo.
+      const lenses = views.map(lensCount);
+      const st = views.map(cornerEdges), tls = st.map(s => s[0]), mids = st.map(s => s[1]);
+      if (Math.max(...lenses) >= 2 && Math.min(...lenses) === 0) return { turns: turnsFor(views[lenses[0] ? 0 : 1].dir), why: "camera" };
+      // Round shapes at both ends (wood grain can close into a loop): turn
+      // only if the end with more of them is also clearly the busier one.
+      if (Math.max(...lenses) >= 2 && lenses[0] !== lenses[1]) {
+        const e = lenses[0] > lenses[1] ? 0 : 1;
+        if (tls[e] >= 1.5 * Math.max(tls[1 - e], 0.01)) return { turns: turnsFor(views[e].dir), why: "camera" };
+      }
+      const hi = tls[0] >= tls[1] ? 0 : 1, lo = 1 - hi;
+      const back = whole ? Math.max(...mids) < BACK_MAX_MID && tls[hi] >= 2 * Math.max(tls[lo], 0.01) : tls[hi] >= 2.5 * Math.max(tls[lo], 0.01);
+      if (back && tls[hi] >= 2.5 * Math.max(...mids)) return { turns: turnsFor(views[hi].dir), why: "camera" };
+      return null;
+    };
+    if (phones.length) {
+      for (const c of phones.sort((a, b) => b.area - a.area)) { const r = judge(c.rect, true); if (r) return r; }
+    } else {
+      const rect = mainRect, asp = Math.max(rect.w, rect.h) / Math.max(Math.min(rect.w, rect.h), 1e-6);
+      if (mainFill < 0.8 || Math.min(rect.w, rect.h) < 12 || asp > 3) return { turns: 0, why: "no se ve el contorno del móvil" };
+      const r = judge(rect, false); if (r) return r;
+    }
+    return { turns: 0, why: "no se ve con claridad la cámara, la Dynamic Island ni texto legible" };
+  }
+
+  // ---------- which way is up, from printed text ---------------------------
+  // A box has no camera to go by, but it has print. Lines of text run along
+  // the reading direction, and within a line the bottoms of the words sit on
+  // one baseline while their tops vary (capitals, b, d, l, t). Upside down,
+  // the even edge is on top. This needs letters of a readable size; smaller
+  // than about 8 pixels the evidence is noise and nothing is turned.
+  function textTurn(img, W, H, seg) {
+    const main = seg.kept[0], k0 = seg.w / W;
+    const x0 = Math.max(0, main.x0 / k0), y0 = Math.max(0, main.y0 / k0), x1 = Math.min(W, (main.x1 + 1) / k0), y1 = Math.min(H, (main.y1 + 1) / k0);
+    const sc = Math.min(1, 2400 / Math.max(x1 - x0, y1 - y0)), w = Math.max(1, Math.round((x1 - x0) * sc)), h = Math.max(1, Math.round((y1 - y0) * sc));
+    if (w < 60 || h < 60) return null;
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const ctx = context2d(cv);
+    ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, 0, 0, w, h);
+    const g = grayOf(ctx.getImageData(0, 0, w, h).data, w, h); cv.width = cv.height = 0;
+    // The product's own area, pulled in from its outline.
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const sx = Math.min(seg.w - 1, Math.floor((x0 + x / sc) * k0)), sy = Math.min(seg.h - 1, Math.floor((y0 + y / sc) * k0));
+      m[y * w + x] = seg.mask[sy * seg.w + sx];
+    }
+    const inner = erode(m, w, h, Math.max(3, Math.round(Math.min(w, h) * 0.015)));
+    // Ink: darker than its surroundings, from an integral image.
+    const ii = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += g[y * w + x]; ii[(y + 1) * (w + 1) + x + 1] = ii[y * (w + 1) + x + 1] + row; } }
+    const R = 7, ink = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!inner[y * w + x]) continue;
+      const ax = Math.max(0, x - R), ay = Math.max(0, y - R), bx = Math.min(w, x + R + 1), by = Math.min(h, y + R + 1);
+      const mean = (ii[by * (w + 1) + bx] - ii[ay * (w + 1) + bx] - ii[by * (w + 1) + ax] + ii[ay * (w + 1) + ax]) / ((bx - ax) * (by - ay));
+      if (g[y * w + x] < mean - 18) ink[y * w + x] = 1;
+    }
+    const all = components(ink, w, h).comps.filter(c => { const hh = c.y1 - c.y0 + 1; return hh >= 3 && hh <= 60 && c.area >= 4; });
+    if (all.length < 40) return null;
+    // Boxes as seen after k anticlockwise quarter turns.
+    const turned = k => all.map(c => k === 0 ? [c.x0, c.y0, c.x1, c.y1] : k === 2 ? [w - 1 - c.x1, h - 1 - c.y1, w - 1 - c.x0, h - 1 - c.y0]
+      : k === 1 ? [c.y0, w - 1 - c.x1, c.y1, w - 1 - c.x0] : [h - 1 - c.y1, c.x0, h - 1 - c.y0, c.x1]);
+    // Lines from the gaps between them: rows covered by some mark, split
+    // where a row is empty. Grouping by each mark's centre instead splits a
+    // line in two, since a "b" sits higher than an "o" -- which is exactly
+    // the difference being measured.
+    // A box carries several columns of print side by side, so this is done in
+    // vertical strips a few dozen letters wide.
+    const lines = boxes => {
+      const hs = boxes.map(b => b[3] - b[1] + 1).sort((a, b) => a - b), medH = hs[hs.length >> 1];
+      // Where the strip edges fall changes which words are cut off a line,
+      // so three offsets are pooled.
+      const sw = Math.max(40, 30 * medH), out = [];
+      for (const phase of [0, 1 / 3, 2 / 3]) {
+        const strips = new Map();
+        for (const b of boxes) { const k = Math.floor(((b[0] + b[2]) / 2 + phase * sw) / sw); if (!strips.has(k)) strips.set(k, []); strips.get(k).push(b); }
+        for (const group of strips.values()) out.push(...stripLines(group, medH));
+      }
+      return { lines: out, medH };
+    };
+    const stripLines = (boxes, medH) => {
+      const H2 = Math.max(...boxes.map(b => b[3])) + 2, cover = new Int32Array(H2);
+      for (const b of boxes) for (let y = b[1]; y <= b[3]; y++) cover[y]++;
+      const runs = []; let start = -1;
+      for (let y = 0; y < H2; y++) { if (cover[y] > 0 && start < 0) start = y; if (cover[y] === 0 && start >= 0) { runs.push([start, y - 1]); start = -1; } }
+      const rowOf = new Int32Array(H2).fill(-1); runs.forEach(([a, b], i) => { for (let y = a; y <= b; y++) rowOf[y] = i; });
+      const groups = runs.map(() => []);
+      for (const b of boxes) { const r = rowOf[Math.round((b[1] + b[3]) / 2)]; if (r >= 0) groups[r].push(b); }
+      // A run much taller than a letter is several lines run together, or a
+      // logo: no use for reading the baseline.
+      return groups.filter((g, i) => g.length >= 4 && runs[i][1] - runs[i][0] <= 2.6 * medH);
+    };
+    const lin = k => { const L = lines(turned(k)).lines; return L.length ? L.reduce((a, l) => a + l.length, 0) / L.length : 0; };
+    const lh = lin(0), lv = lin(1);
+    let cands;
+    if (lh >= 1.3 * lv) cands = [0, 2]; else if (lv >= 1.3 * lh) cands = [1, 3]; else return null;
+    const updown = k => { const { lines: L, medH } = lines(turned(k)); let up = 0, dn = 0, n = 0;
+      for (const l of L) { const tops = l.map(b => b[1]).sort((a, b) => a - b), bots = l.map(b => b[3]).sort((a, b) => a - b);
+        const mt = tops[tops.length >> 1], mb = bots[bots.length >> 1];
+        for (const b of l) { up += Math.max(0, mt - b[1]); dn += Math.max(0, b[3] - mb); n++; } }
+      return { ratio: up / Math.max(dn, 1e-6), n, lines: L.length, medH }; };
+    const a = updown(cands[0]), b = updown(cands[1]);
+    if (a.n < 60 || a.lines < 6 || a.medH < 6) return null;
+    // The two directions are mirror images of each other; turn only when one
+    // reads clearly better than the other.
+    const rel = a.ratio / Math.max(b.ratio, 1e-6);
+    if (rel >= 2 && a.ratio >= 1.6) return cands[0];
+    if (rel <= 1 / 2 && b.ratio >= 1.6) return cands[1];
+    return null;
+  }
+
+  // ---------- framing and rendering ---------------------------------------
+  function planCrop(sub, W, H, A, fill, ratioPref, forbid, ratioList, centerTolY = 0.03, extraRatios = null) {
+    // Rotated space: the original turned anticlockwise by A around its centre.
+    const c = Math.cos(A), s = Math.sin(A), cx = W / 2, cy = H / 2;
+    const inside = (x, y) => { const ox = c * x - s * y + cx, oy = s * x + c * y + cy, tol = 0.012 * Math.max(W, H);
+      return ox >= -tol && oy >= -tol && ox <= W + tol && oy <= H + tol; };
+    const SAMPLES = 24;
+    const clean = (x0, y0, cw, ch) => {
+      if (!forbid) return true;
+      let hits = 0;
+      for (let j = 0; j <= SAMPLES; j++) for (let i = 0; i <= SAMPLES; i++)
+        if (forbid(x0 + cw * i / SAMPLES, y0 + ch * j / SAMPLES) && ++hits > 1) return false;
+      return true;
+    };
+    const fits = (x0, y0, cw, ch) => inside(x0, y0) && inside(x0 + cw, y0) && inside(x0, y0 + ch) && inside(x0 + cw, y0 + ch) && clean(x0, y0, cw, ch);
+    const sw = sub.x1 - sub.x0, sh = sub.y1 - sub.y0, scx = (sub.x0 + sub.x1) / 2, scy = (sub.y0 + sub.y1) / 2;
+    let ratios = ratioPref ? [ratioPref] : (ratioList || RATIOS);
+    // A long box (a watch box is three times as wide as it is tall) does not
+    // fit any of the usual shapes without cutting it or drowning it in
+    // table: give it a frame of its own proportions.
+    if (!ratioPref && !ratioList) { const own = sw / sh; if (own > 2.6 || own < 1 / 2.6) ratios = ratios.concat([Math.max(1 / 3, Math.min(3, own))]); }
+    const optsOf = rs => rs.map(r => { const cw = Math.max(sw / fill, r * sh / fill); return { r, cw, ch: cw / r, waste: cw * (cw / r) - sw * sh }; }).sort((a, b) => a.waste - b.waste);
+    const opts = optsOf(ratios), optsAll = extraRatios && !ratioPref ? opts.concat(optsOf(extraRatios)) : opts;
+    // Centred first: a smaller margin around a centred product reads better
+    // than a generous one with the product pushed to the side. Only when no
+    // centred frame fits at all is the frame allowed to slide.
+    const search = (tolX, tolY, minF, list) => {
+      let pick = null;
+      for (const o of list) {
+        let found = null;
+        for (let f = 1; f >= 0 && !found; f -= 0.02) {
+          const cw = Math.max(sw, sw + (o.cw - sw) * f), ch = Math.max(sh, cw / o.r);
+          const cw2 = ch * o.r; if (cw2 < sw - 0.5) continue;
+          const xs = [], ys = [];
+          for (let t = 0; t <= 16; t++) { const k = t % 2 ? (t + 1) / 2 : -t / 2;
+            const dx = k * (cw2 - sw) / 16, dy = k * (ch - sh) / 16;
+            if (Math.abs(dx) <= tolX * cw2) xs.push(scx - cw2 / 2 + dx);
+            if (Math.abs(dy) <= tolY * ch) ys.push(scy - ch / 2 + dy); }
+          for (const y0 of ys) { if (found) break; for (const x0 of xs) {
+            if (x0 > sub.x0 + 0.5 || y0 > sub.y0 + 0.5 || x0 + cw2 < sub.x1 - 0.5 || y0 + ch < sub.y1 - 0.5) continue;
+            if (fits(x0, y0, cw2, ch)) { found = { x0, y0, cw: cw2, ch, f }; break; } } }
+        }
+        if (found && found.f >= 0.6) return found;
+        if (found && found.f >= minF && (!pick || found.f > pick.f)) pick = found;
+      }
+      return pick;
+    };
+    // In order: centred with a proper margin in the preferred shapes; centred
+    // with a proper margin in any shape (a tall 2:3 keeps a phone that sits
+    // to one side of the photo centred without zooming in on it); centred
+    // with whatever margin fits; and only then off-centre.
+    let best = search(0.03, centerTolY, 0.6, opts) || search(0.03, centerTolY, 0.6, optsAll)
+      || search(0.03, centerTolY, 0.15, optsAll) || search(1, 1, 0, optsAll);
+    if (!best) {
+      // The product runs off the photo (an arm reaching in from the edge).
+      // Cutting a little of it beats painting the missing corners flat:
+      // take the largest frame of the right shape that stays inside the
+      // photo, as close to the product's centre as it can sit.
+      const o = opts[0];
+      for (let f = 1; f >= 0.25 && !best; f -= 0.03) {
+        const cw = o.cw * f, ch = o.ch * f;
+        for (let t = 0; t <= 24 && !best; t++) {
+          const k = t % 2 ? (t + 1) / 2 : -t / 2;
+          for (const [dx, dy] of [[k, 0], [0, k], [k, k], [k, -k]]) {
+            const x0 = scx - cw / 2 + dx * cw / 24, y0 = scy - ch / 2 + dy * ch / 24;
+            if (fits(x0, y0, cw, ch)) { best = { x0, y0, cw, ch, f: 0, trimmed: true }; break; }
+          }
+        }
+      }
+      if (!best) best = { x0: scx - o.cw / 2, y0: scy - o.ch / 2, cw: o.cw, ch: o.ch, f: 1, overflow: true };
+    }
+    return best;
+  }
+  function levels(ctx, w, h, strength) {
+    const id = ctx.getImageData(0, 0, w, h), d = id.data, hist = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) hist[Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])]++;
+    const n = w * h; let acc = 0, lo = 0, hi = 255;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.004) { lo = v; break; } }
+    acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.004) { hi = v; break; } }
+    if (hi - lo < 8) return;
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = Math.round(v * (1 - strength) + Math.max(0, Math.min(255, (v - lo) * 255 / (hi - lo))) * strength);
+    for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  const PREVIEW = 1100;
+  async function preview(src, w, h) {
+    const k = Math.min(1, PREVIEW / Math.max(w, h)), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas"); c.width = pw; c.height = ph;
+    const ctx = context2d(c); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, pw, ph);
+    const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    release(c);
+    return b;
+  }
+
+  async function loadImage(blobOrUrl) {
+    const img = new Image(); img.decoding = "async";
+    img.src = typeof blobOrUrl === "string" ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+    try { await img.decode(); } catch (e) { throw new Error("este archivo no se puede abrir como imagen en este navegador"); }
+    return img;
+  }
+
+  // opts: { fill, ratio (number|null), upright, levels, turnCw (null = auto) }
+  async function process(img, opts) {
+    const W = img.naturalWidth, H = img.naturalHeight, report = { notes: [], turnCw: 0, turnWhy: "", angle: 0 };
+    const work = drawScaled(img, W, H, WORK), seg = segment(work);
+    let A = 0, crop;
+    if (!seg.ok) {
+      report.notes.push("No se ha localizado el producto (" + seg.why + "), así que la foto se ha dejado como estaba.");
+      if (opts.turnCw) { report.turnCw = opts.turnCw; report.turnWhy = "manual"; A = -opts.turnCw * Math.PI / 180; }
+      const c = Math.abs(Math.cos(A)), s = Math.abs(Math.sin(A)), rw = W * c + H * s, rh = W * s + H * c;
+      crop = { x0: -rw / 2, y0: -rh / 2, cw: rw, ch: rh };
+    } else {
+      const fm = framingMasks(work, seg), held = fm.hand && fm.core;
+      if (opts.turnCw != null) { report.turnCw = opts.turnCw; report.turnWhy = "manual"; }
+      else if (opts.upright) {
+        const t = detectTurn(img, W, H, seg), sure = t.why === "island" || t.why === "camera";
+        report.turnCw = ((4 - t.turns) % 4) * 90; report.turnWhy = sure ? t.why : "";
+        if (!sure && held) {
+          // A phone held edge-on shows neither camera nor island. What shows
+          // is one edge, and which one says how it should stand: the long
+          // side (buttons) stands vertical, the short bottom edge (the port)
+          // lies horizontal. The side view is about twice as long for the
+          // same thickness; on the seller's photos, with reflections and
+          // fingers thickening the edge, they measured 3.4 and 5.8-6.8. The arm then picks between the two positions
+          // left: it reaches in from below, never from above.
+          // The phone is the biggest piece; fingernails, which are too pale to
+          // pass for skin, come out as small pieces beside it and would skew
+          // its proportions.
+          const r = minAreaRect(rowPoints(fm.core[0].rows)), a = fm.armSides;
+          if (r && Math.max(a.top, a.bottom, a.left, a.right) >= 0.05) {
+            const aspect = Math.max(r.w, r.h) / Math.max(Math.min(r.w, r.h), 1);
+            const long = r.w >= r.h ? [r.ux, r.uy] : [-r.uy, r.ux];
+            const wantVertical = aspect >= 4.5, longVertical = Math.abs(long[1]) > Math.abs(long[0]);
+            const bottomAfter = ["bottom", "left", "top", "right"], topAfter = ["top", "right", "bottom", "left"];
+            let bestK = 0, bestScore = -Infinity;
+            for (let k = 0; k < 4; k++) {
+              if ((longVertical !== (k % 2 === 1)) !== wantVertical) continue;
+              const score = a[bottomAfter[k]] - a[topAfter[k]] - (k ? 0.01 : 0);
+              if (score > bestScore) { bestScore = score; bestK = k; }
+            }
+            report.turnCw = ((4 - bestK) % 4) * 90;
+          }
+          report.turnWhy = "hand";
+        } else if (!sure) {
+          const k = textTurn(img, W, H, seg);
+          if (k != null) { report.turnCw = ((4 - k) % 4) * 90; report.turnWhy = "text"; }
+          else report.turnUnsure = "no se ve la cámara ni la Dynamic Island, y el texto es demasiado pequeño para saber cuál es arriba (con el original del carrete suele bastar)";
+        }
+      }
+      // Held in a hand, the phone is what has to stand straight, not the
+      // outline of the hand around it.
+      report.angle = held ? estimateAngle(work, { kept: fm.core, mask: fm.coreMask }) : estimateAngle(work, seg);
+      A = (-report.turnCw + report.angle) * Math.PI / 180;
+      // Subject bounds in rotated, full-resolution space.
+      const c = Math.cos(A), s = Math.sin(A), k = work.k, cx = W / 2, cy = H / 2;
+      const subject = held ? fm.core : seg.kept;
+      const forbid = (x, y) => {
+        const ox = (c * x - s * y + cx) * k, oy = (s * x + c * y + cy) * k;
+        const ix = Math.floor(ox), iy = Math.floor(oy);
+        return ix >= 0 && iy >= 0 && ix < seg.w && iy < seg.h && fm.forbidden[iy * seg.w + ix] === 1;
+      };
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const comp of subject) comp.rows.forEach((r, y) => { for (const x of [r[0], r[1] + 1]) for (const yy of [y, y + 1]) {
+        const px = x / k - cx, py = yy / k - cy, rx = c * px + s * py, ry = -s * px + c * py;
+        if (rx < x0) x0 = rx; if (rx > x1) x1 = rx; if (ry < y0) y0 = ry; if (ry > y1) y1 = ry; } });
+      const sub = { x0, y0, x1, y1 };
+      // Held in a hand, the hand is part of the picture: the product gets
+      // about half the frame, and the frame is squarish so the hand fits.
+      const fill = held ? Math.min(opts.fill, 0.5) : opts.fill;
+      const shapes = held ? [5 / 4, 1, 4 / 5] : null, moreShapes = held ? [3 / 4, 2 / 3, 4 / 3] : null;
+      // In a hand the phone sits above the hand that holds it, so it may sit
+      // a little high; side to side it is always centred.
+      const tolY = held ? 0.15 : 0.03;
+      crop = planCrop(sub, W, H, A, fill, opts.ratio, forbid, shapes, tolY, moreShapes);
+      if (crop.overflow || crop.trimmed) {
+        // Nothing clean fits: better a little clutter than a cut product.
+        crop = planCrop(sub, W, H, A, fill, opts.ratio, null, shapes, tolY, moreShapes);
+        report.notes.push("No se ha podido dejar fuera todo lo que rodea al producto sin cortarlo.");
+      }
+      if (held) report.hand = true;
+      if (crop.trimmed) report.notes.push("El producto se sale de la foto, así que el encuadre corta un poco por ese lado.");
+      else if (crop.f < 0.6 && !crop.overflow) report.notes.push("El producto está muy cerca del borde de la foto: se ha dejado menos margen del pedido.");
+      if (crop.overflow) report.notes.push("El producto toca el borde de la foto: las esquinas se han rellenado con el color del fondo.");
+      report.dropped = seg.dropped;
+    }
+    const scale = Math.min(1, MAX_OUT / Math.max(crop.cw, crop.ch));
+    const ow = Math.max(1, Math.round(crop.cw * scale)), oh = Math.max(1, Math.round(crop.ch * scale));
+    const cv = document.createElement("canvas"); cv.width = ow; cv.height = oh;
+    const ctx = context2d(cv);
+    ctx.fillStyle = "rgb(" + seg.bg.map(Math.round).join(",") + ")"; ctx.fillRect(0, 0, ow, oh);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    const c = Math.cos(A), s = Math.sin(A);
+    ctx.setTransform(scale, 0, 0, scale, -crop.x0 * scale, -crop.y0 * scale);
+    ctx.transform(c, -s, s, c, 0, 0);
+    ctx.translate(-W / 2, -H / 2);
+    ctx.drawImage(img, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (opts.levels) levels(ctx, ow, oh, 0.5);
+    report.size = [ow, oh];
+    if (Math.max(ow, oh) < 1000) report.notes.push("Ha salido pequeña (" + ow + "×" + oh + " px) porque la foto de partida lo es. Usa el original del carrete, no una copia de WhatsApp ni una captura.");
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
+    // The cards show small copies. A 2000-pixel result costs 12 MB on screen
+    // and the hidden original for "Ver original" 48 MB at 12 megapixels; a
+    // batch of those is what the iPhone cannot hold.
+    const after = await preview(cv, ow, oh), before = await preview(img, W, H);
+    release(cv);
+    if (!blob) throw new Error("no se ha podido crear la imagen: el iPhone se ha quedado sin memoria. Procesa menos fotos de cada vez");
+    return { blob, after, before, report };
+  }
+  return { process, loadImage, turnsFor, foldDeg, _segment: segment };
+})();
+
+/* ======================================================================
+   Interface
+   ====================================================================== */
+const $ = id => document.getElementById(id);
+const cards = $("cards"), groupsEl = $("groups"), statusEl = $("status"), saveAllBtn = $("saveAll"), hint = $("hint");
+let groups = [], sampleItem = null, busy = false, downloads = null, nextId = 1, nextGroup = 1;
+const allItems = () => groups.flatMap(g => g.items);
+
+function opts() {
+  const r = $("ratio").value;
+  return { fill: parseInt($("fill").value, 10) / 100, ratio: r === "auto" ? null : parseFloat(r), upright: $("upright").checked, levels: $("levels").checked };
+}
+function setStatus(t) { statusEl.textContent = t; }
+function setBusy(on, t) {
+  busy = on; if (t != null) setStatus(t);
+  $("apply").disabled = on;
+  saveAllBtn.disabled = on || !allItems().some(i => i.result);
+  document.querySelectorAll(".card button, .card select, .group-actions button").forEach(b => b.disabled = on);
+}
+const stem = n => n.replace(/\.[^.]+$/, "");
+const fmtDeg = a => (a > 0 ? "+" : "") + a.toFixed(1).replace(".", ",") + "°";
+
+function chipsFor(rep, item) {
+  const out = [];
+  if (rep.turnCw) out.push(["girada " + rep.turnCw + "°" + (rep.turnWhy === "manual" ? " a mano" : rep.turnWhy === "camera" ? " · cámara" : rep.turnWhy === "island" ? " · Dynamic Island" : rep.turnWhy === "hand" ? " · por la mano" : rep.turnWhy === "text" ? " · por el texto" : ""), true]);
+  out.push([Math.abs(rep.angle) >= 0.05 ? "enderezada " + fmtDeg(rep.angle) : "ya estaba recta", Math.abs(rep.angle) >= 0.05]);
+  if (rep.hand) out.push(["en la mano", false]);
+  if (rep.dropped) out.push(["fuera " + rep.dropped + (rep.dropped === 1 ? " objeto" : " objetos"), true]);
+  out.push([rep.size[0] + "×" + rep.size[1] + " px", false]);
+  if (item && item.saved) out.push(["guardada ✓", true]);
+  return out;
+}
+
+/* ---------- a photo's card ---------- */
+function render(item) {
+  const card = item.el || document.createElement("div");
+  card.className = "card"; item.el = card; card.textContent = "";
+  if (item.error) {
+    const b = document.createElement("div"); b.className = "body";
+    const n = document.createElement("div"); n.className = "name"; n.textContent = item.name;
+    const e = document.createElement("div"); e.className = "err"; e.textContent = "No se ha podido procesar: " + item.error;
+    b.append(n, e); card.append(b); return card;
+  }
+  const stage = document.createElement("div"); stage.className = "stage";
+  if (item.result) {
+    // The original and the result rarely share a shape (a phone lying across
+    // the frame comes out portrait), so a wipe between them says nothing.
+    // A tap shows one or the other, each at its own shape.
+    const after = document.createElement("img"); after.className = "after"; after.alt = "Foto corregida de " + item.name; after.src = item.result.url;
+    const before = document.createElement("img"); before.className = "before"; before.alt = "Original de " + item.name; before.hidden = true;
+    const beforeSrc = item.beforeUrl || item.srcUrl;          // loaded only when asked for
+    const tag = document.createElement("span"); tag.className = "tag r"; tag.textContent = "DESPUÉS";
+    const flip = document.createElement("button"); flip.type = "button"; flip.className = "flip"; flip.textContent = "Ver original";
+    stage.append(after, before, tag, flip);
+    if (item.sample) { const t = document.createElement("span"); t.className = "tag l sample"; t.textContent = "EJEMPLO"; stage.append(t); }
+    // Which version the card shows is also the one "Guardar" saves.
+    const show = orig => {
+      item.showOriginal = orig;
+      if (orig && !before.src) before.src = beforeSrc;
+      before.hidden = !orig; after.hidden = orig; tag.textContent = orig ? "ANTES" : "DESPUÉS";
+      flip.textContent = orig ? "Ver corregida" : "Ver original";
+      const sv = card.querySelector(".save");
+      if (sv) { sv.textContent = orig ? (item.file ? "Guardar original" : "Original en tu carrete") : "Guardar"; sv.disabled = busy || (orig && !item.file); }
+    };
+    flip.addEventListener("click", () => show(!item.showOriginal));
+    card._show = show;
+  }
+  if (item.working) { const v = document.createElement("div"); v.className = "busy-veil"; v.textContent = "Procesando…"; stage.append(v); }
+  else if (item.queued) { const v = document.createElement("div"); v.className = "busy-veil"; v.textContent = "En cola…"; stage.append(v); }
+  card.append(stage);
+
+  const body = document.createElement("div"); body.className = "body";
+  const n = document.createElement("div"); n.className = "name"; n.textContent = item.sample ? "Ejemplo: brillo de un iPhone tumbado" : item.name; body.append(n);
+  if (item.result) {
+    const rep = item.result.report, facts = document.createElement("div"); facts.className = "facts";
+    for (const [t, on] of chipsFor(rep, item)) { const c = document.createElement("span"); c.className = "chip" + (on ? " on" : ""); c.textContent = t; facts.append(c); }
+    body.append(facts);
+    for (const t of rep.notes) { const d = document.createElement("div"); d.className = "note"; d.textContent = t; body.append(d); }
+    if (!rep.turnCw && rep.turnUnsure && !item.sample) { const d = document.createElement("div"); d.className = "note"; d.textContent = "No se ha girado: " + rep.turnUnsure + ". Si no está de pie, usa Girar."; body.append(d); }
+    const row = document.createElement("div"); row.className = "row";
+    const turn = document.createElement("button"); turn.type = "button"; turn.className = "ghost"; turn.textContent = "Girar ↻"; turn.setAttribute("aria-label", "Girar 90 grados a la derecha");
+    turn.addEventListener("click", () => turnOne(item));
+    row.append(turn);
+    if (!item.sample) { const save = document.createElement("button"); save.type = "button"; save.className = "save"; save.textContent = "Guardar"; save.addEventListener("click", () => saveOne(item)); row.append(save); }
+    body.append(row);
+    if (!item.sample) body.append(moveControl(item));
+  }
+  card.append(body);
+  if (card._show && item.showOriginal) card._show(true);
+  if (busy) card.querySelectorAll("button, select").forEach(b => { if (!b.classList.contains("flip")) b.disabled = true; });
+  return card;
+}
+
+// A photo that ended up in the wrong listing can be moved to another one,
+// or to a listing of its own.
+function moveControl(item) {
+  const sel = document.createElement("select"); sel.className = "move"; sel.setAttribute("aria-label", "Mover la foto a otro anuncio");
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); };
+  add("", "Mover a otro anuncio…");
+  for (const g of groups) if (g !== item.group) add(String(g.id), groupName(g));
+  add("new", "Un anuncio nuevo");
+  sel.addEventListener("change", () => { const v = sel.value; if (!v) return; moveItem(item, v === "new" ? null : groups.find(g => String(g.id) === v)); });
+  return sel;
+}
+function moveItem(item, target) {
+  if (busy) return;
+  const from = item.group;
+  if (!target) target = createGroup();
+  from.items = from.items.filter(i => i !== item);
+  item.group = target; target.items.push(item);
+  target.cardsEl.append(item.el);
+  // Both descriptions describe other photos now: mark them, rewrite on request.
+  for (const g of [from, target]) if (g.items.length && g.hasText) setGroupStatus(g, "Las fotos han cambiado: toca «Rehacer descripción» si hace falta.");
+  if (!from.items.length) removeGroup(from, true); else saveGroupSoon(from, 0);
+  saveGroupSoon(target, 0);
+  refreshGroups();
+}
+
+/* ---------- processing, one photo at a time in arrival order ---------- */
+async function run(item) {
+  item.queued = false; item.working = true; render(item);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let img = null;
+    try {
+      img = await PF.loadImage(item.srcUrl);
+      const o = opts(); o.turnCw = item.manualTurn;
+      const res = await PF.process(img, o);
+      if (item.result) URL.revokeObjectURL(item.result.url);
+      if (item.beforeUrl) URL.revokeObjectURL(item.beforeUrl);
+      item.result = { blob: res.blob, preview: res.after || res.blob, url: URL.createObjectURL(res.after || res.blob), report: res.report };
+      item.beforeUrl = res.before ? URL.createObjectURL(res.before) : null;
+      item.beforeBlob = res.before || null;
+      item.saved = false; item.showOriginal = false;
+      item.error = null;
+      break;
+    } catch (e) {
+      item.error = e && e.message ? e.message : String(e);
+      await new Promise(r => setTimeout(r, 600));   // memory can be short for a moment
+    } finally {
+      if (img) { img.src = ""; img = null; }
+    }
+  }
+  item.working = false; render(item);
+  if (item.result && !item.error && !item.sample) persistItem(item);
+  await new Promise(r => setTimeout(r, 0));
+}
+
+// The next listing's photos can be picked while the last ones are still
+// being worked on: they wait in this queue.
+const queue = [];
+let worker = null;
+function enqueue(groupItems, group) { queue.push({ items: groupItems, group }); if (!worker) worker = drain(); }
+async function drain() {
+  setBusy(true);
+  while (queue.length) {
+    const job = queue.shift();
+    for (let i = 0; i < job.items.length; i++) {
+      const left = queue.reduce((n, j) => n + j.items.length, 0) + job.items.length - i;
+      setStatus("Procesando " + groupName(job.group) + " · quedan " + left + (left === 1 ? " foto" : " fotos") + "…");
+      if (allItems().includes(job.items[i])) await run(job.items[i]);
+    }
+    refreshGroups();
+    // Each listing gets its text as soon as its photos are done.
+    if (!job.group.edited && job.group.items.length) writeListing(job.group);
+  }
+  worker = null;
+  const n = allItems().filter(i => i.result).length;
+  setBusy(false, n + (n === 1 ? " foto lista" : " fotos listas") + " en " + groups.length + (groups.length === 1 ? " anuncio" : " anuncios"));
+  updateHint();
+}
+
+function newItems(files, group) {
+  return files.map(f => ({ id: nextId++, name: f.name, file: f, srcUrl: URL.createObjectURL(f), manualTurn: null, queued: true, group }));
+}
+const imageFiles = list => [...list].filter(f => f.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
+
+function addFiles(fileList, group) {
+  const files = imageFiles(fileList);
+  if (!files.length) return;
+  if (sampleItem) { sampleItem.el.remove(); sampleItem = null; }   // the example makes way
+  const g = group || createGroup();
+  if (!group) select(g);
+  const fresh = newItems(files, g);
+  g.items.push(...fresh);
+  for (const it of fresh) g.cardsEl.append(render(it));
+  if (!g.hasText) setGroupStatus(g, "Mientras se procesan las fotos, puedes escribir arriba lo que no se ve en ellas.");
+  refreshGroups();
+  enqueue(fresh, g);
+}
+
+async function turnOne(item) {
+  if (busy) return;
+  item.manualTurn = ((item.result ? item.result.report.turnCw : 0) + 90) % 360;
+  setBusy(true, "Girando…");
+  if (item.file) await run(item);
+  else { try { await rotateStored(item); } catch (e) { setBusy(false, "No se ha podido girar la foto guardada."); return; } }
+  setBusy(false, "Girada " + item.manualTurn + "°");
+}
+// A photo brought back from storage has no original on this page to process
+// again, so it is turned as it stands: a quarter turn of the corrected photo
+// and of its small copies.
+async function rotateStored(item) {
+  const turn = async blob => {
+    const img = await PF.loadImage(URL.createObjectURL(blob));
+    const c = document.createElement("canvas"); c.width = img.naturalHeight; c.height = img.naturalWidth;
+    const ctx = c.getContext("2d"); if (!ctx) throw new Error("sin memoria");
+    ctx.translate(c.width, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(img, 0, 0);
+    const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+    c.width = c.height = 0; URL.revokeObjectURL(img.src); img.src = "";
+    if (!out) throw new Error("sin memoria");
+    return out;
+  };
+  const full = await turn(item.result.blob || await fetchBlob(item.stored.full));
+  const preview = await turn(item.result.preview || await fetchBlob(item.stored.preview));
+  const rep = Object.assign({}, item.result.report, { turnCw: item.manualTurn, turnWhy: "manual", size: [item.result.report.size[1], item.result.report.size[0]] });
+  if (item.result.url.startsWith("blob:")) URL.revokeObjectURL(item.result.url);
+  item.result = { blob: full, preview, url: URL.createObjectURL(preview), report: rep };
+  item.saved = false; item.showOriginal = false;
+  render(item);
+  persistItem(item);
+}
+async function applyAll() {
+  // Photos brought back from storage have no original here to reprocess.
+  const list = allItems().filter(i => i.file), skipped = allItems().length - list.length;
+  if (busy || !list.length) { if (skipped) setStatus("Las fotos guardadas no se pueden volver a recortar: sus originales están en tu carrete."); return; }
+  setBusy(true);
+  for (let i = 0; i < list.length; i++) { setStatus("Aplicando " + (i + 1) + " de " + list.length + "…"); await run(list[i]); }
+  setBusy(false, "Ajustes aplicados" + (skipped ? " (" + skipped + " fotos guardadas sin original, sin cambios)" : ""));
+}
+
+/* ---------- listings ---------- */
+const groupName = g => "Anuncio " + g.n;
+function createGroup(saved) {
+  const n = saved ? saved.n : nextGroup;
+  const g = { id: nextId++, n, key: saved ? saved.key : newKey(), created: saved ? saved.created : Date.now(), items: [], edited: false, running: false, hasText: false, doubts: [] };
+  nextGroup = Math.max(nextGroup, n + 1);
+  const el = document.createElement("section"); el.className = "group"; el.setAttribute("aria-label", groupName(g));
+  el.innerHTML = `
+    <div class="group-head">
+      <h2><span class="gname"></span><span class="sub"></span></h2>
+      <div class="group-actions">
+        <label class="small"><input type="file" accept="image/*" multiple>Añadir fotos</label>
+        <button class="ghost small gsave" type="button">Guardar fotos</button>
+        <button class="ghost small gremove" type="button">Quitar</button>
+      </div>
+    </div>
+    <div class="listing">
+      <div><label>Lo que no se ve en las fotos (opcional)</label>
+        <textarea class="gnotes" rows="2" placeholder="Ej.: 256 GB, batería 86 %, tapa trasera cambiada, con caja"></textarea></div>
+      <div class="field"><div class="field-head"><label>Título</label><button class="ghost small gcopyt" type="button">Copiar</button></div>
+        <input class="gtitle" type="text" autocomplete="off"></div>
+      <div class="field"><div class="field-head"><label>Descripción</label><span class="count"></span><button class="ghost small gcopyd" type="button">Copiar</button></div>
+        <textarea class="gtext" rows="13"></textarea></div>
+      <div class="note gdoubts" hidden></div>
+      <div class="field gchange" hidden>
+        <label>Cambiar la descripción con una instrucción</label>
+        <div class="prompt-row">
+          <input class="gprompt" type="text" autocomplete="off" enterkeyhint="send" placeholder="Ej.: quita la caja y di que la pantalla es nueva">
+          <button class="gapply" type="button">Cambiar</button>
+        </div>
+        <button class="ghost small gundo" type="button" hidden>Deshacer el último cambio</button>
+      </div>
+      <p class="ad-status" aria-live="polite"></p>
+      <button class="gwrite" type="button">Escribir descripción</button>
+    </div>
+    <div class="cards"></div>`;
+  const q = sel => el.querySelector(sel);
+  Object.assign(g, { el, cardsEl: q(".cards"), notesEl: q(".gnotes"), titleEl: q(".gtitle"), textEl: q(".gtext"), countEl: q(".count"), doubtsEl: q(".gdoubts"), statusEl: q(".ad-status"), writeBtn: q(".gwrite") });
+  // Labels point at their own listing's fields.
+  Object.assign(g, { changeBox: q(".gchange"), promptEl: q(".gprompt"), applyBtn: q(".gapply"), undoBtn: q(".gundo") });
+  el.querySelectorAll(".listing label").forEach((lab, i) => { const f = [g.notesEl, g.titleEl, g.textEl, g.promptEl][i]; f.id = "g" + g.n + "f" + i; lab.htmlFor = f.id; });
+  g.applyBtn.addEventListener("click", () => changeListing(g));
+  g.promptEl.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); changeListing(g); } });
+  g.undoBtn.addEventListener("click", () => undoChange(g));
+  q(".group-actions input").addEventListener("change", e => { addFiles(e.target.files, g); e.target.value = ""; });
+  q(".gsave").addEventListener("click", () => saveGroup(g));
+  const rm = q(".gremove");
+  rm.addEventListener("click", () => {
+    if (busy) return;
+    // Two taps, so a stray one does not throw away a listing.
+    if (!rm._armed) { rm._armed = true; rm.textContent = "¿Quitar? Toca otra vez"; setTimeout(() => { rm._armed = false; rm.textContent = "Quitar"; }, 4000); return; }
+    removeGroup(g);
+  });
+  q(".gcopyt").addEventListener("click", e => copyField(g.titleEl, e.currentTarget));
+  q(".gcopyd").addEventListener("click", e => copyField(g.textEl, e.currentTarget));
+  g.textEl.addEventListener("input", () => { g.edited = true; updateCount(g); saveGroupSoon(g); saveHistorySoon(g); });
+  g.titleEl.addEventListener("input", () => { g.edited = true; refreshGroups(); saveGroupSoon(g); saveHistorySoon(g); });
+  g.notesEl.addEventListener("input", () => saveGroupSoon(g));
+  g.writeBtn.addEventListener("click", () => writeListing(g));
+  groups.push(g);
+  el.hidden = true;              // shown when picked in the sidebar
+  groupsEl.append(el);
+  refreshGroups();
+  return g;
+}
+function removeGroup(g, quiet) {
+  for (const it of g.items) { if (it.result && it.result.url.startsWith("blob:")) URL.revokeObjectURL(it.result.url); if (it.beforeUrl && it.beforeUrl.startsWith("blob:")) URL.revokeObjectURL(it.beforeUrl); if (it.srcUrl && it.srcUrl.startsWith("blob:")) URL.revokeObjectURL(it.srcUrl); }
+  forgetGroup(g);
+  for (const job of queue) if (job.group === g) job.items = [];
+  g.items = []; g.el.remove();
+  groups = groups.filter(x => x !== g);
+  if (view.group === g) { if (groups.length) select(groups[groups.length - 1], true); else { view.group = null; showMainFor(); } }
+  refreshGroups();
+  if (!quiet) setStatus(groups.length ? groupName(g) + " quitado." : "Elige las fotos de un producto para empezar.");
+}
+function refreshGroups() {
+  for (const g of groups) {
+    g.el.querySelector(".gname").textContent = groupName(g);
+    const done = g.items.filter(i => i.result).length, title = g.titleEl.value.trim();
+    const saving = store.ok && (g.items.some(i => i.uploading) || g.dirty);
+    g.el.querySelector(".sub").textContent = (title ? title + " · " : "") + g.items.length + (g.items.length === 1 ? " foto" : " fotos") + (done < g.items.length ? " (" + done + " listas)" : "") + (store.ok && done ? (saving ? " · guardando…" : " · guardado") : "");
+    for (const it of g.items) if (it.el && it.result) {
+      const old = it.el.querySelector(".move"); if (old) old.replaceWith(moveControl(it));
+    }
+  }
+  saveAllBtn.disabled = busy || !allItems().some(i => i.result);
+  saveAllBtn.textContent = "Guardar todas";
+  renderSidebar();
+}
+
+/* ---------- the sidebar: every listing, newest first ---------- */
+const view = { group: null, history: false };
+const narrow = () => !window.matchMedia("(min-width: 900px)").matches;
+function openSide(open) {
+  const sb = $("sidebar");
+  sb.classList.toggle("open", open);
+  $("scrim").hidden = !open;
+  $("sideOpen").setAttribute("aria-expanded", String(open));
+  if (open) { const cur = sb.querySelector('[aria-current="true"]') || sb.querySelector(".side-new"); cur && cur.focus({ preventScroll: true }); }
+}
+function showMainFor() {
+  for (const g of groups) g.el.hidden = view.history || g !== view.group;
+  $("history").hidden = !view.history;
+  renderSidebar();
+}
+function select(g, keepSide) {
+  view.group = g; view.history = false;
+  showMainFor();
+  if (narrow() && !keepSide) openSide(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function showHistory() {
+  view.history = true; view.group = null;
+  showMainFor();
+  if (narrow()) openSide(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function sideState(g) {
+  const n = g.items.length, done = g.items.filter(i => i.result).length;
+  if (done < n) return "procesando " + done + "/" + n;
+  if (g.running) return "escribiendo…";
+  const parts = [n + (n === 1 ? " foto" : " fotos")];
+  if (g.hasText) parts.push("descripción lista");
+  if (store.ok) parts.push(g.items.some(i => i.uploading) || g.dirty ? "guardando…" : "guardado");
+  return parts.join(" · ");
+}
+function renderSidebar() {
+  const list = $("sideList");
+  if (!list) return;
+  list.textContent = "";
+  for (const g of groups.slice().sort((a, b) => b.created - a.created)) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "side-item";
+    if (!view.history && view.group === g) b.setAttribute("aria-current", "true");
+    const first = g.items.find(i => i.result);
+    let thumb;
+    if (first) { thumb = document.createElement("img"); thumb.className = "side-thumb"; thumb.alt = ""; thumb.src = first.result.url; }
+    else { thumb = document.createElement("span"); thumb.className = "side-thumb side-thumb-icon"; thumb.textContent = "…"; }
+    const t = document.createElement("span"); t.className = "side-text";
+    const name = document.createElement("b"); name.textContent = g.titleEl.value.trim() || groupName(g);
+    const sub = document.createElement("span"); sub.className = "side-sub"; sub.textContent = (g.titleEl.value.trim() ? groupName(g) + " · " : "") + sideState(g);
+    t.append(name, sub); b.append(thumb, t);
+    b.addEventListener("click", () => select(g));
+    list.append(b);
+  }
+  $("sideEmpty").hidden = groups.length > 0;
+  const hb = $("sideHistory");
+  if (view.history) hb.setAttribute("aria-current", "true"); else hb.removeAttribute("aria-current");
+  const hn = store.history.length;
+  $("sideHistoryCount").textContent = hn ? hn + (hn === 1 ? " descripción" : " descripciones") : "ninguna todavía";
+  $("sideOpen").textContent = groups.length ? "Anuncios (" + groups.length + ")" : "Anuncios";
+}
+
+/* ---------- saving ---------- */
+function outName(item) { return stem(item.name) + "-lista.jpg"; }
+// The original, as it came off the camera roll. Saves accept JPEG, PNG and
+// WebP, so anything else (a HEIC that reached the page as one) is written
+// out as a full-size JPEG of the same picture.
+async function originalFile(item) {
+  const f = item.file, ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[f && f.type];
+  if (f && ext) return { name: stem(item.name) + "." + ext, blob: f };
+  const img = await PF.loadImage(item.srcUrl);
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const ctx = c.getContext("2d"); if (!ctx) throw new Error("sin memoria");
+  ctx.drawImage(img, 0, 0);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.95));
+  c.width = c.height = 0; img.src = "";
+  if (!blob) throw new Error("sin memoria");
+  return { name: stem(item.name) + ".jpg", blob };
+}
+async function fileToSave(item) {
+  if (item.showOriginal) {
+    if (!item.file) throw { code: "no_original" };
+    return originalFile(item);
+  }
+  return { name: outName(item), blob: item.result.blob || await fetchBlob(item.stored.full) };
+}
+function markSaved(item) { item.saved = true; if (item.el && item.result) render(item); }
+async function saveOne(item) {
+  if (!item.result) return;
+  if (!downloads) { setStatus("Mantén pulsada la foto y elige «Guardar en Fotos»."); return; }
+  let f;
+  try { f = await fileToSave(item); }
+  catch (e) { setStatus(e && e.code === "no_original" ? "Esta foto viene de una visita anterior: la original sigue en tu carrete." : e && e.code === "missing" ? "No se encuentra la foto guardada." : "No se ha podido preparar la foto: el iPhone va justo de memoria."); return; }
+  try { await downloads.save({ filename: f.name, data: f.blob }); markSaved(item); setStatus("Guardada: " + f.name); }
+  catch (e) { const c = e && e.code; setStatus(c === "declined" ? "No se ha guardado." : c === "rate_limited" ? "Espera un momento y vuelve a pulsar Guardar." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Mantén pulsada la foto para guardarla."); }
+}
+
+// All of them in one go. A web page cannot put several photos in the camera
+// roll at once: each save opens its own screen, and from there it takes
+// Compartir -> "Guardar imagen" -> back, photo by photo. The one route iOS
+// offers for a batch is the Files app: a .zip saved there unpacks into a
+// folder, and from the folder "Seleccionar todo" -> Compartir -> "Guardar N
+// imágenes" puts every photo in the camera roll at once. With several
+// listings the zip stays flat, each file named after its listing, so one
+// "Seleccionar todo" still takes them all.
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+async function zip(entries) {
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  const now = new Date(), dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const { name, blob } of entries) {
+    const data = new Uint8Array(await blob.arrayBuffer()), nm = enc.encode(name), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh.buffer, nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, offset, true);
+    central.push(ch.buffer, nm);
+    offset += 30 + nm.length + data.length;
+  }
+  const csize = central.reduce((s, p) => s + (p.byteLength || p.length), 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, csize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+function showZipSteps(n, name) {
+  $("zipCount").textContent = String(n);
+  $("zipName").textContent = name;
+  $("zipSteps").hidden = false;
+  $("zipSteps").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function saveItems(list, zipName, prefixFor) {
+  const ready = list.filter(i => i.result);
+  if (!ready.length || busy) return;
+  if (ready.length === 1) return saveOne(ready[0]);
+  if (!downloads) { setStatus("Mantén pulsada cada foto y elige «Guardar en Fotos»."); return; }
+  setBusy(true, "Preparando " + ready.length + " fotos…");
+  let z;
+  try {
+    const used = new Set(), entries = [];
+    for (const i of ready) {
+      const f = await fileToSave(i);
+      let n = prefixFor(i) + f.name, k = 2; const dot = n.lastIndexOf(".");
+      while (used.has(n)) n = n.slice(0, dot) + "-" + k++ + n.slice(dot);
+      used.add(n); entries.push({ name: n, blob: f.blob });
+    }
+    z = await zip(entries);
+  } catch (e) { setBusy(false, "No se ha podido preparar el archivo con las fotos."); return; }
+  setBusy(false, "Fotos listas para guardar");
+  showZipSteps(ready.length, zipName);
+  try {
+    await downloads.save({ filename: zipName, data: z });
+    setStatus("Guárdalo en Archivos y sigue los pasos de arriba.");
+  } catch (e) {
+    const c = e && e.code;
+    setStatus(c === "declined" ? "No se ha guardado. Vuelve a intentarlo." : c === "host_unavailable" ? "Esta app no puede guardar archivos: ábrela en el navegador." : "No se ha podido guardar. Vuelve a intentarlo.");
+  }
+}
+const safeName = t => t.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+const groupPrefix = g => "anuncio" + g.n + (g.titleEl.value.trim() ? " " + safeName(g.titleEl.value) : "") + " - ";
+const saveGroup = g => saveItems(g.items, "anuncio-" + g.n + ".zip", () => "");
+const saveAll = () => saveItems(allItems(), "fotos-listas.zip", i => groups.length > 1 ? groupPrefix(i.group) : "");
+
+function updateHint() {
+  hint.textContent = downloads
+    ? "Una foto: «Guardar» en su tarjeta, luego Compartir → «Guardar imagen». Varias: «Guardar fotos» en un anuncio, o «Guardar todas», y los pasos que aparecen."
+    : "Para guardar, mantén pulsada la foto corregida y elige «Guardar en Fotos».";
+}
+
+/* ----------------------------------------------------------------------
+   The listing text. Rules from the seller's own "Descripciones Noviembre":
+   at most 639 characters in all, counted as characters (an emoji with its
+   variation selector counts as two, as that document counts); an emoji at
+   the start of every line, no blank lines; only what is visible in the
+   photos or confirmed by the seller; and every listing closes with the same
+   block. The block is appended here word for word rather than written by
+   Claude, so it can never be reworded or trimmed, and Claude writes only
+   the product lines, in the room the block leaves.
+   ---------------------------------------------------------------------- */
+const MAX_AD = 639;
+const NOVEMBER_BLOCK = [
+  "🚚 Envío por Wallapop o entrega en mano (pago en efectivo)",
+  "🔄 Aceptamos iPhones y otros dispositivos electrónicos como parte de pago",
+  "💰 También compramos tu dispositivo: móviles y electrónica",
+  "📍 Zona Alicante, Elche y alrededores",
+  "📱 Tengo más iPhones y otros dispositivos disponibles en mi perfil",
+  "⭐ Más de 90 valoraciones de 5 estrellas de compradores satisfechos",
+  "🔥 Si te interesa, escríbenos cuanto antes",
+].join("\n");
+const chars = t => [...t].length;
+const ad = { sample: null };
+
+function block() { return $("block").value.trim().split("\n").map(l => l.trim()).filter(Boolean).join("\n"); }
+function room() { return MAX_AD - chars(block()) - 1; }   // the line break joining the two parts
+function updateCount(g) {
+  if (g.changeBox) g.changeBox.hidden = !g.textEl.value.trim();
+  const n = chars(g.textEl.value);
+  g.countEl.textContent = n ? n + " / " + MAX_AD : "";
+  g.countEl.classList.toggle("over", n > MAX_AD);
+}
+function setGroupStatus(g, t) { g.statusEl.textContent = t; }
+
+function adPrompt(nPhotos, budget, notes, shorter) {
+  return [
+    "Escribes anuncios de Wallapop para un revendedor de iPhones y otros dispositivos de segunda mano en Alicante.",
+    "Te paso " + nPhotos + " foto(s) del MISMO producto, ya enderezadas y recortadas.",
+    "",
+    "Escribe solo las LÍNEAS DEL PRODUCTO del anuncio (el bloque de envío, zona, perfil y valoraciones lo añado yo después), y un título.",
+    "",
+    "Reglas de las líneas:",
+    "1. La primera identifica el producto: modelo, capacidad, color y estado, solo si están confirmados y aportan valor. Ej.: \"📱 iPhone 13 Pro 128GB Grafito - Buen estado\".",
+    "2. Después, lo que importa al comprador: estado (marcas visibles), salud de la batería, reparaciones, fallos y accesorios (caja, cargador) cuando sean relevantes.",
+    "3. SOLO datos que se vean en las fotos o que estén en las notas del vendedor. Si algo no se ve (capacidad, batería, color dudoso), no lo inventes: omítelo y apúntalo en \"dudas\".",
+    "4. Si una foto muestra la pantalla de Salud de la batería, usa el porcentaje exacto de \"Capacidad máxima\".",
+    "5. Las notas del vendedor mandan sobre lo que tú deduzcas de las fotos.",
+    "6. En español. Un emoji al principio de cada línea (📱 🔎 🔋 🔧 ℹ️ 📦 ✅ u otro adecuado). Sin líneas en blanco.",
+    "7. Omite IMEI, números de serie u otros identificadores privados, repeticiones y detalles secundarios.",
+    "8. MÁXIMO " + budget + " caracteres en total para todas las líneas juntas, contando emojis, espacios, signos y los saltos de línea entre ellas." + (shorter ? " Tu versión anterior se pasaba: acorta frases y quita lo secundario, pero conserva los fallos y las reparaciones." : ""),
+    "",
+    "Ejemplo de líneas del producto (de otro iPhone):",
+    "📱 iPhone 13 Pro 128GB Grafito - Buen estado",
+    "🔎 Marcas de uso en bordes y esquinas (ver fotos)",
+    "🔋 Salud de batería al 86%",
+    "🔧 Tapa trasera cambiada",
+    "ℹ️ Los botones laterales están duros y son muy sensibles",
+    "📦 Se entrega con su caja",
+    "",
+    "Título: una sola línea con el modelo y los datos útiles, sin emojis, como mucho 50 caracteres. Ej.: \"iPhone 13 Pro 128GB Grafito\".",
+    "",
+    "Notas del vendedor: " + (notes ? notes : "(ninguna)"),
+    "",
+    "Responde solo con JSON, con esta forma exacta:",
+    "{\"titulo\": \"...\", \"lineas\": [\"📱 ...\", \"🔎 ...\"], \"dudas\": [\"lo que no se ve en las fotos y convendría confirmar\"]}",
+  ].join("\n");
+}
+
+async function askLines(photos, notes, shorter) {
+  const budget = room();
+  const caps = await ad.sample.limits().catch(() => null);
+  const max = caps && caps.images ? caps.images.maxCount : 0;
+  const imgs = photos.slice(0, Math.max(0, max));
+  const out = await ad.sample.json(adPrompt(imgs.length, budget, notes, shorter), { images: imgs.length ? imgs : undefined, cache: false });
+  const lines = (Array.isArray(out && out.lineas) ? out.lineas : []).map(l => String(l).trim()).filter(Boolean);
+  if (!lines.length) throw { code: "empty_completion" };
+  return { title: String(out.titulo || "").trim(), lines, doubts: (Array.isArray(out.dudas) ? out.dudas : []).map(String).filter(Boolean), budget };
+}
+
+// Descriptions are written one listing at a time, in the order asked for,
+// so a batch of listings does not run into Claude's limit on calls at once.
+let writing = Promise.resolve();
+function writeListing(g) {
+  if (!ad.sample) { setGroupStatus(g, "Aquí no se puede pedir a Claude la descripción. Ábrela desde la app de Claude o claude.ai."); return; }
+  if (g.running || !g.items.some(i => i.result)) return;
+  g.running = true; g.writeBtn.disabled = true;
+  setGroupStatus(g, "En cola para escribir la descripción…");
+  writing = writing.then(() => writeNow(g)).catch(() => {});
+}
+async function writeNow(g) {
+  let photos = [];
+  try { photos = await Promise.all(g.items.filter(i => i.result).map(i => i.result.preview || fetchBlob(i.stored.preview))); }
+  catch (e) { setGroupStatus(g, "No se encuentran las fotos guardadas de este anuncio."); g.running = false; g.writeBtn.disabled = false; return; }
+  if (!groups.includes(g) || !photos.length) { g.running = false; return; }
+  const notes = g.notesEl.value.trim();
+  setGroupStatus(g, "Escribiendo la descripción con " + photos.length + (photos.length === 1 ? " foto…" : " fotos…"));
+  try {
+    let r = await askLines(photos, notes, false);
+    // One deliberate second pass if the lines overflow their room; never a loop.
+    if (chars(r.lines.join("\n")) > r.budget) r = await askLines(photos, notes, true);
+    g.titleEl.value = r.title;
+    g.textEl.value = r.lines.join("\n") + "\n" + block();
+    g.edited = false; g.hasText = true; g.doubts = r.doubts;
+    g.undo = null; g.undoBtn.hidden = true; g.undoBtn.textContent = "Deshacer el último cambio";
+    updateCount(g);
+    saveGroupSoon(g, 0); saveHistorySoon(g, 0);
+    const over = chars(g.textEl.value) - MAX_AD;
+    g.doubtsEl.hidden = !r.doubts.length;
+    g.doubtsEl.textContent = r.doubts.length ? "No se ve en las fotos, compruébalo o añádelo en las notas: " + r.doubts.join("; ") + "." : "";
+    setGroupStatus(g, over > 0 ? "Se pasa " + over + " caracteres del límite: recorta alguna línea del producto." : "Lista. Revísala antes de publicar: es lo que va a leer el comprador.");
+    g.writeBtn.textContent = "Rehacer descripción";
+    refreshGroups();
+  } catch (e) {
+    const c = e && e.code;
+    setGroupStatus(g, c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
+      : c === "rate_limited" ? "Has llegado al límite de uso de Claude por ahora. Inténtalo más tarde."
+      : c === "images_unavailable" ? "Esta vista no puede enviar fotos a Claude. Ábrela desde la app de Claude o claude.ai."
+      : c === "session_expired" ? "Tu sesión ha caducado: vuelve a entrar en Claude."
+      : "No ha salido la descripción. Toca el botón para intentarlo otra vez.");
+  } finally { g.running = false; g.writeBtn.disabled = false; }
+}
+
+/* ----------------------------------------------------------------------
+   Keeping everything between visits, in the seller's Claude account rather
+   than on the phone: each listing is one document (notes, title, text and
+   the ids of its photos) under the viewer's own private part of the
+   artifact's store, and each photo is stored as three files -- the
+   corrected photo at full size, to save again, and small copies of it and
+   of the original, to show. Full-size originals are not kept: they are
+   large and already in the camera roll. Every description also goes to a
+   history document of its own, which outlives its listing.
+   ---------------------------------------------------------------------- */
+const store = { ok: false, db: null, assets: null, base: null, history: [] };
+const newKey = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function fetchBlob(id) {
+  const r = await fetch("/_blob/" + id);
+  if (!r.ok) throw { code: "missing" };
+  return r.blob();
+}
+const slimReport = r => ({ turnCw: r.turnCw || 0, turnWhy: r.turnWhy || "", turnUnsure: r.turnUnsure || "", angle: r.angle || 0, hand: !!r.hand, dropped: r.dropped || 0, size: r.size, notes: r.notes || [] });
+function serializeGroup(g) {
+  return {
+    kind: "anuncio", key: g.key, n: g.n, created: g.created, updated: Date.now(),
+    notes: g.notesEl.value, title: g.titleEl.value, text: g.textEl.value,
+    hasText: !!g.hasText, edited: !!g.edited, doubts: g.doubts || [],
+    photos: g.items.filter(i => i.stored && i.result).map(i => ({ key: i.key, name: i.name, full: i.stored.full, preview: i.stored.preview, before: i.stored.before, report: slimReport(i.result.report), manualTurn: i.manualTurn == null ? null : i.manualTurn })),
+  };
+}
+let storeWarned = false;
+function storeError(e) {
+  const c = e && e.code;
+  if (storeWarned) return;
+  storeWarned = true;
+  $("storeNote").textContent = c === "quota_exceeded" || c === "quota_or_state" ? "El almacenamiento está lleno: quita anuncios que ya no necesites para seguir guardando."
+    : "No se ha podido guardar algún cambio. Se volverá a intentar con el siguiente.";
+  setTimeout(() => { storeWarned = false; }, 20000);
+}
+// One write at a time per document, and a burst of typing becomes one write.
+function saveGroupSoon(g, delay = 700) {
+  if (!store.ok) return;
+  g.dirty = true; refreshGroups();
+  clearTimeout(g.saveTimer);
+  g.saveTimer = setTimeout(() => saveGroupNow(g), delay);
+}
+function saveGroupNow(g) {
+  if (!store.ok) return Promise.resolve();
+  clearTimeout(g.saveTimer);
+  g.saveChain = (g.saveChain || Promise.resolve()).then(async () => {
+    if (!groups.includes(g)) return;
+    g.dirty = false;
+    try { await store.base.doc("anuncio-" + g.key).set(serializeGroup(g)); $("storeNote").textContent = ""; }
+    catch (e) { g.dirty = true; storeError(e); }
+    refreshGroups();
+  });
+  return g.saveChain;
+}
+function saveHistorySoon(g, delay = 900) {
+  if (!store.ok) return;
+  clearTimeout(g.histTimer);
+  g.histTimer = setTimeout(() => {
+    const text = g.textEl.value.trim();
+    if (!text) return;
+    const entry = { kind: "descripcion", listing: g.key, n: g.n, title: g.titleEl.value.trim(), text, created: g.created, updated: Date.now() };
+    g.histChain = (g.histChain || Promise.resolve()).then(async () => {
+      try { await store.base.doc("desc-" + g.key).set(entry); } catch (e) { storeError(e); return; }
+      store.history = store.history.filter(h => h.listing !== g.key).concat([entry]);
+      renderHistory();
+    });
+  }, delay);
+}
+// Photos go up one after another, behind the work on the page.
+let uploadChain = Promise.resolve();
+function persistItem(item) {
+  if (!store.ok || item.sample || !item.result || !item.result.blob) return;
+  if (!item.key) item.key = newKey();
+  item.uploading = true; refreshGroups();
+  uploadChain = uploadChain.then(async () => {
+    if (!allItems().includes(item)) { item.uploading = false; return; }
+    const old = item.stored;
+    try {
+      const up = b => store.assets.upload(b, { type: "image/jpeg" });
+      const full = await up(item.result.blob), prev = await up(item.result.preview);
+      const before = item.beforeBlob ? await up(item.beforeBlob) : (old && old.before ? { id: old.before } : null);
+      item.stored = { full: full.id, preview: prev.id, before: before ? before.id : null };
+      await saveGroupNow(item.group);
+      // The superseded files go only once the listing points at the new ones.
+      if (old) for (const id of [old.full, old.preview]) store.assets.delete(id).catch(() => {});
+      if (old && old.before && old.before !== item.stored.before) store.assets.delete(old.before).catch(() => {});
+    } catch (e) { storeError(e); }
+    item.uploading = false; refreshGroups();
+  });
+}
+function forgetGroup(g) {
+  if (!store.ok) return;
+  clearTimeout(g.saveTimer);
+  const ids = g.items.flatMap(i => i.stored ? [i.stored.full, i.stored.preview, i.stored.before].filter(Boolean) : []);
+  (g.saveChain || Promise.resolve()).then(async () => {
+    try { await store.base.doc("anuncio-" + g.key).delete(); } catch (e) { storeError(e); return; }
+    for (const id of ids) store.assets.delete(id).catch(() => {});
+  });
+}
+
+function restoreGroup(doc) {
+  const g = createGroup({ key: doc.key, n: doc.n || nextGroup, created: doc.created || Date.now() });
+  g.notesEl.value = doc.notes || ""; g.titleEl.value = doc.title || ""; g.textEl.value = doc.text || "";
+  g.hasText = !!doc.hasText; g.edited = !!doc.edited; g.doubts = Array.isArray(doc.doubts) ? doc.doubts : [];
+  if (g.hasText) { g.writeBtn.textContent = "Rehacer descripción"; setGroupStatus(g, "Guardado. Revísalo antes de publicar."); }
+  if (g.doubts.length) { g.doubtsEl.hidden = false; g.doubtsEl.textContent = "No se ve en las fotos, compruébalo o añádelo en las notas: " + g.doubts.join("; ") + "."; }
+  updateCount(g);
+  for (const ph of Array.isArray(doc.photos) ? doc.photos : []) {
+    if (!ph || !ph.full || !ph.preview) continue;
+    const it = { id: nextId++, key: ph.key || newKey(), name: ph.name || "foto.jpg", file: null, srcUrl: null, manualTurn: ph.manualTurn == null ? null : ph.manualTurn, group: g,
+      stored: { full: ph.full, preview: ph.preview, before: ph.before || null },
+      result: { blob: null, preview: null, url: "/_blob/" + ph.preview, report: Object.assign({ size: [0, 0], notes: [] }, ph.report || {}) },
+      beforeUrl: ph.before ? "/_blob/" + ph.before : null };
+    g.items.push(it);
+    g.cardsEl.append(render(it));
+  }
+  return g;
+}
+function renderHistory() {
+  const list = $("historyList"), entries = store.history.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  $("historyEmpty").hidden = entries.length > 0;
+  renderSidebar();
+  list.textContent = "";
+  for (const h of entries) {
+    const d = document.createElement("details"); d.className = "hist";
+    const sum = document.createElement("summary");
+    const b = document.createElement("b"); b.textContent = h.title || ("Anuncio " + (h.n || ""));
+    const when = document.createElement("span"); when.textContent = new Date(h.updated || h.created || Date.now()).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    sum.append(b, when);
+    const body = document.createElement("div"); body.className = "hist-body";
+    const pre = document.createElement("pre"); pre.textContent = h.text;
+    const row = document.createElement("div"); row.className = "row";
+    const mk = (label, fn, cls) => { const x = document.createElement("button"); x.type = "button"; x.className = "ghost small" + (cls ? " " + cls : ""); x.textContent = label; x.addEventListener("click", e => fn(e.currentTarget)); return x; };
+    const temp = text => { const t = document.createElement("textarea"); t.value = text; return t; };
+    row.append(
+      mk("Copiar título", btn => copyField(temp(h.title || ""), btn)),
+      mk("Copiar descripción", btn => copyField(temp(h.text), btn)),
+      mk("Borrar", btn => {
+        // Two taps: a deleted description is gone.
+        if (!btn._armed) { btn._armed = true; btn.textContent = "¿Borrar? Toca otra vez"; setTimeout(() => { btn._armed = false; btn.textContent = "Borrar"; }, 4000); return; }
+        store.base.doc("desc-" + h.listing).delete().then(() => { store.history = store.history.filter(x => x !== h); renderHistory(); }).catch(storeError);
+      }));
+    body.append(pre, row); d.append(sum, body); list.append(d);
+  }
+}
+async function openStore() {
+  if (!(window.claude && window.claude.use)) return false;
+  const [db, assets, user] = await Promise.all(["db", "assets", "user"].map(n => window.claude.use(n).catch(() => null)));
+  const uid = user ? await user.id() : null;
+  if (!db || !assets || !uid) { $("storeNote").textContent = "En esta vista no se puede guardar: lo que hagas se perderá al cerrar."; return false; }
+  Object.assign(store, { db, assets, base: db.collection("data/users/" + uid) });
+  try {
+    const snap = await store.base.where("kind", "in", ["anuncio", "descripcion"]).get();
+    const docs = snap.docs.filter(d => d.exists).map(d => d.data());
+    store.history = docs.filter(d => d.kind === "descripcion");
+    const listings = docs.filter(d => d.kind === "anuncio").sort((a, b) => (a.created || 0) - (b.created || 0));
+    store.ok = true;
+    for (const doc of listings) restoreGroup(doc);
+    if (groups.length) select(groups[groups.length - 1], true);
+    renderHistory();
+    return listings.length > 0;
+  } catch (e) {
+    $("storeNote").textContent = "No se ha podido abrir lo guardado. Lo que hagas ahora se guardará igualmente.";
+    store.ok = true;
+    return false;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   Changing a description with an instruction ("quita la caja", "más corta",
+   "di que la pantalla es nueva"). The closing block is split off first and
+   put back word for word afterwards, as when writing; Claude rewrites only
+   the product lines (and the title, if asked), under the same rules and in
+   the same room. What the seller says in the instruction counts as
+   confirmed, so it may add facts the photos do not show.
+   ---------------------------------------------------------------------- */
+function splitText(text) {
+  const blk = block(), t = text.replace(/\s+$/, "");
+  if (blk && t.endsWith(blk)) return { product: t.slice(0, t.length - blk.length).replace(/\s+$/, ""), withBlock: true };
+  return { product: t, withBlock: false };
+}
+function changePrompt(title, product, instruction, budget, withBlock, nPhotos) {
+  return [
+    "Ajustas un anuncio de Wallapop de un revendedor de iPhones y otros dispositivos de segunda mano en Alicante.",
+    nPhotos ? "Te paso también " + nPhotos + " foto(s) del producto, por si la instrucción se refiere a algo que se ve en ellas." : "",
+    "",
+    "Título actual: " + (title || "(sin título)"),
+    withBlock ? "Líneas del producto actuales (el bloque final de envío, zona, perfil y valoraciones lo añado yo y no lo ves):" : "Texto actual del anuncio:",
+    product,
+    "",
+    "Cambio que pide el vendedor: " + instruction,
+    "",
+    "Haz ese cambio y nada más: conserva el resto tal como está salvo lo que haga falta para que encaje.",
+    "Reglas que se siguen cumpliendo:",
+    "- En español, un emoji al principio de cada línea, sin líneas en blanco.",
+    "- Solo datos visibles en las fotos o confirmados por el vendedor; lo que dice en esta instrucción cuenta como confirmado.",
+    "- Sin IMEI, números de serie ni otros identificadores privados.",
+    "- MÁXIMO " + budget + " caracteres en total para todas las líneas juntas, contando emojis, espacios, signos y saltos de línea.",
+    "- El título cambia solo si la instrucción lo pide o si deja de ser cierto; como mucho 50 caracteres, sin emojis.",
+    "",
+    "Responde solo con JSON, con esta forma exacta:",
+    "{\"titulo\": \"...\", \"lineas\": [\"📱 ...\", \"🔎 ...\"]}",
+  ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+function changeListing(g) {
+  const instruction = g.promptEl.value.trim();
+  if (!instruction) { g.promptEl.focus(); return; }
+  if (!ad.sample) { setGroupStatus(g, "Aquí no se puede pedir a Claude el cambio. Ábrela desde la app de Claude o claude.ai."); return; }
+  if (!g.textEl.value.trim()) { setGroupStatus(g, "Primero escribe la descripción."); return; }
+  if (g.running) return;
+  g.running = true; g.applyBtn.disabled = true; g.writeBtn.disabled = true;
+  setGroupStatus(g, "En cola para cambiar la descripción…");
+  writing = writing.then(() => changeNow(g, instruction)).catch(() => {});
+}
+async function changeNow(g, instruction) {
+  const { product, withBlock } = splitText(g.textEl.value);
+  const budget = withBlock ? room() : MAX_AD;
+  setGroupStatus(g, "Cambiando: «" + instruction + "»…");
+  try {
+    let photos = [];
+    try { photos = await Promise.all(g.items.filter(i => i.result).map(i => i.result.preview || fetchBlob(i.stored.preview))); } catch (e) { photos = []; }
+    const caps = await ad.sample.limits().catch(() => null), max = caps && caps.images ? caps.images.maxCount : 0;
+    const imgs = photos.slice(0, max);
+    const ask = async extra => {
+      const out = await ad.sample.json(changePrompt(g.titleEl.value.trim(), product, instruction + (extra || ""), budget, withBlock, imgs.length), { images: imgs.length ? imgs : undefined, cache: false });
+      const lines = (Array.isArray(out && out.lineas) ? out.lineas : []).map(l => String(l).trim()).filter(Boolean);
+      if (!lines.length) throw { code: "empty_completion" };
+      return { title: String(out.titulo || "").trim(), lines };
+    };
+    let r = await ask();
+    // One deliberate second pass if it overflows; never a loop.
+    if (chars(r.lines.join("\n")) > budget) r = await ask(". Tu versión anterior se pasaba del límite: acórtala sin perder el cambio pedido.");
+    g.undo = { title: g.titleEl.value, text: g.textEl.value };
+    if (r.title) g.titleEl.value = r.title;
+    g.textEl.value = r.lines.join("\n") + (withBlock ? "\n" + block() : "");
+    g.hasText = true; g.edited = true;
+    updateCount(g);
+    g.promptEl.value = "";
+    g.undoBtn.hidden = false;
+    const over = chars(g.textEl.value) - MAX_AD;
+    setGroupStatus(g, over > 0 ? "Cambiado, pero se pasa " + over + " caracteres del límite: pide que lo acorte." : "Cambiado. Si no te gusta, «Deshacer el último cambio».");
+    saveGroupSoon(g, 0); saveHistorySoon(g, 0);
+    refreshGroups();
+  } catch (e) {
+    const c = e && e.code;
+    setGroupStatus(g, c === "not_granted" ? "Sin permiso para usar Claude en esta página. Puedes darlo en los permisos del artefacto."
+      : c === "rate_limited" ? "Has llegado al límite de uso de Claude por ahora. Inténtalo más tarde."
+      : c === "refused" ? "Claude no ha querido hacer ese cambio. Prueba a decirlo de otra forma."
+      : "No ha salido el cambio. Vuelve a tocar «Cambiar».");
+  } finally { g.running = false; g.applyBtn.disabled = false; g.writeBtn.disabled = false; }
+}
+function undoChange(g) {
+  if (!g.undo) return;
+  const now = { title: g.titleEl.value, text: g.textEl.value };
+  g.titleEl.value = g.undo.title; g.textEl.value = g.undo.text;
+  g.undo = now;                      // a second tap redoes it
+  g.undoBtn.textContent = g.undoBtn.textContent.startsWith("Deshacer") ? "Rehacer el cambio" : "Deshacer el último cambio";
+  updateCount(g);
+  setGroupStatus(g, g.undoBtn.textContent.startsWith("Rehacer") ? "Vuelta a la versión anterior." : "Cambio aplicado otra vez.");
+  saveGroupSoon(g, 0); saveHistorySoon(g, 0);
+  refreshGroups();
+}
+
+async function copyField(el, btn) {
+  const text = el.value;
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copiado"; }
+  catch (e) { el.focus(); el.select(); btn.textContent = "Selecciona y copia"; }
+  setTimeout(() => { btn.textContent = "Copiar"; }, 1800);
+}
+
+// Read-only view of the results, for checking the page from a test runner.
+window.__photofixResults = () => (sampleItem ? [sampleItem] : []).concat(allItems()).map(i => ({ name: i.name, group: i.group ? i.group.n : null, error: i.error || null, report: i.result ? i.result.report : null }));
+window.__photofixGroups = () => groups.map(g => ({ n: g.n, photos: g.items.map(i => i.name), title: g.titleEl.value, text: g.textEl.value, status: g.statusEl.textContent }));
+
+// ---------- wiring ----------
+$("files").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+const pick = $("pick");
+pick.addEventListener("dragover", e => { e.preventDefault(); pick.classList.add("over"); });
+pick.addEventListener("dragleave", () => pick.classList.remove("over"));
+pick.addEventListener("drop", e => { e.preventDefault(); pick.classList.remove("over"); addFiles(e.dataTransfer.files); });
+$("fill").addEventListener("input", () => { $("fillv").textContent = $("fill").value; });
+$("apply").addEventListener("click", applyAll);
+saveAllBtn.addEventListener("click", saveAll);
+$("zipClose").addEventListener("click", () => { $("zipSteps").hidden = true; });
+$("sideOpen").addEventListener("click", () => openSide(true));
+$("sideClose").addEventListener("click", () => openSide(false));
+$("scrim").addEventListener("click", () => openSide(false));
+$("sideHistory").addEventListener("click", showHistory);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sidebar").classList.contains("open")) openSide(false); });
+// Picking photos from the sidebar starts a new listing: close the drawer.
+$("files").addEventListener("click", () => { if (narrow()) openSide(false); });
+// The closing block is the seller's own and changes month to month; kept
+// in this browser only, as a convenience.
+try { $("block").value = localStorage.getItem("photofix-block") || NOVEMBER_BLOCK; } catch (e) { $("block").value = NOVEMBER_BLOCK; }
+$("block").addEventListener("change", () => { try { localStorage.setItem("photofix-block", $("block").value); } catch (e) {} });
+$("blockReset").addEventListener("click", () => { $("block").value = NOVEMBER_BLOCK; try { localStorage.removeItem("photofix-block"); } catch (e) {} });
+try { const s = JSON.parse(localStorage.getItem("photofix-settings") || "null"); if (s) { $("fill").value = s.fill; $("fillv").textContent = s.fill; $("ratio").value = s.ratio; $("upright").checked = s.upright; $("levels").checked = s.levels; } } catch (e) {}
+for (const id of ["fill", "ratio", "upright", "levels"]) $(id).addEventListener("change", () => {
+  try { localStorage.setItem("photofix-settings", JSON.stringify({ fill: $("fill").value, ratio: $("ratio").value, upright: $("upright").checked, levels: $("levels").checked })); } catch (e) {}
+});
+
+(async () => {
+  updateHint();
+  setStatus("Abriendo lo guardado…");
+  const restored = await openStore().catch(() => false);
+  if (restored) {
+    const n = allItems().length;
+    setStatus(groups.length + (groups.length === 1 ? " anuncio guardado" : " anuncios guardados") + " · " + n + (n === 1 ? " foto" : " fotos"));
+  } else if (!groups.length) {
+    sampleItem = { id: nextId++, name: "ejemplo.jpg", srcUrl: "ejemplo.jpg", manualTurn: null, sample: true };
+    cards.append(render(sampleItem));
+    await run(sampleItem);
+    if (sampleItem && sampleItem.error) { sampleItem.el.remove(); sampleItem = null; }
+    if (!groups.length) setStatus(sampleItem ? "Así queda una foto. Elige las tuyas." : "Elige las fotos de un producto para empezar.");
+  }
+  if (window.claude && window.claude.use) {
+    try { downloads = await window.claude.use("downloads"); } catch (e) { downloads = null; }
+    try { ad.sample = await window.claude.use("sample"); } catch (e) { ad.sample = null; }
+    updateHint();
+  }
+  refreshGroups();
+})();
+</script>
